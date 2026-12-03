@@ -232,10 +232,22 @@ test('outcomes and ratings, owner only', async () => {
 });
 
 test('usage report adds up and includes outcomes', async () => {
+  // A request split evenly between two stores, as before 3.3.1
+  const [split] = await sql`
+    INSERT INTO usage_events (user_id, mode, model, input_tokens, output_tokens, cost_usd, status)
+    SELECT id, 'enhance', 'gpt-6-luna', 101, 50, 0.0001, 'ok' FROM users WHERE email = 'multi@example.com' RETURNING id`;
+  await sql`INSERT INTO usage_event_rooftops (event_id, rooftop_id, share) VALUES (${split.id}, ${state.awc}, 0.5), (${split.id}, ${state.nis}, 0.5)`;
+
   const { status, data } = await api('/api/admin/usage', { token: state.admin });
   assert.equal(status, 200);
+  // Rooftop counts are whole numbers, within rounding of the overall totals
+  for (const r of data.byRooftop) {
+    for (const key of ['requests', 'enhance', 'response', 'used', 'discarded', 'thumbs_up', 'thumbs_down', 'tokens', 'active_users']) {
+      assert.ok(Number.isInteger(r[key]), `${r.rooftop} ${key} = ${r[key]}`);
+    }
+  }
   const rooftopTotal = data.byRooftop.reduce((sum, r) => sum + r.requests, 0);
-  assert.equal(Math.round(rooftopTotal * 1000) / 1000, data.totals.requests);
+  assert.ok(Math.abs(rooftopTotal - data.totals.requests) <= data.byRooftop.length / 2);
   assert.equal(data.totals.used, 1);
   assert.equal(data.totals.thumbs_up, 1);
   const shorter = data.byVariant.find((v) => v.variant === 'Shorter');

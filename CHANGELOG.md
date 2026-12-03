@@ -4,7 +4,11 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
-## [3.4.0] - Unreleased
+## [3.4.1] - 2026-12-03
+
+- Usage tab: request, result and token counts per rooftop are whole numbers (rounded), also in the CSV export. Requests split between stores before 3.3.1 no longer show as fractions; rooftop rows can now differ from the overall total by a request or so. Server only: the extension is unchanged, so there's nothing to upload
+
+## [3.4.0] - 2026-11-25
 
 - **Conversation context**: in the VinSolutions SMS window, Enhance and Reply now also send the last texts in the conversation (up to 10, oldest first, marked customer or dealership, with first names and times), so the AI knows what was already asked, answered or offered. If you select one of the texts, only that text and the ones before it are used. Phone numbers, emails and SSNs are redacted as before. The window shows "+ last N texts for context" when this is used
 - Usage records how many texts were sent as context with each request (`usage_events.context_messages`)
