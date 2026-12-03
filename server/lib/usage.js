@@ -45,21 +45,22 @@ export async function usageReport({ from, to }) {
     LEFT JOIN result_outcomes o ON o.request_id = e.request_id
     WHERE (e.created_at AT TIME ZONE ${tz})::date BETWEEN ${from}::date AND ${to}::date`;
 
-  // Requests from users with several rooftops are split evenly (usage_event_rooftops.share),
-  // so these counts can be fractional and the rooftop rows add up to the overall totals.
+  // Requests made before 3.3.1 by people at several rooftops were split evenly (usage_event_rooftops.share),
+  // so their sums can be fractional. Counts are rounded to whole numbers for the report, so rooftop rows can
+  // differ from the overall totals by a request or so; cost is not rounded.
   const byRooftop = await sql`
     SELECT * FROM (
       SELECT r.id AS rooftop_id, r.name AS rooftop,
-             coalesce(sum(s.share) FILTER (WHERE e.status = 'ok'), 0)::float AS requests,
-             coalesce(sum(s.share) FILTER (WHERE e.status = 'ok' AND e.mode = 'enhance'), 0)::float AS enhance,
-             coalesce(sum(s.share) FILTER (WHERE e.status = 'ok' AND e.mode = 'response'), 0)::float AS response,
-             coalesce(sum((e.input_tokens + e.output_tokens) * s.share), 0)::float AS tokens,
+             round(coalesce(sum(s.share) FILTER (WHERE e.status = 'ok'), 0))::int AS requests,
+             round(coalesce(sum(s.share) FILTER (WHERE e.status = 'ok' AND e.mode = 'enhance'), 0))::int AS enhance,
+             round(coalesce(sum(s.share) FILTER (WHERE e.status = 'ok' AND e.mode = 'response'), 0))::int AS response,
+             round(coalesce(sum((e.input_tokens + e.output_tokens) * s.share), 0))::bigint AS tokens,
              coalesce(sum(e.cost_usd * s.share), 0)::float AS cost_usd,
              count(DISTINCT e.user_id)::int AS active_users,
-             coalesce(sum(s.share) FILTER (WHERE o.outcome = 'used'), 0)::float AS used,
-             coalesce(sum(s.share) FILTER (WHERE o.outcome = 'discarded'), 0)::float AS discarded,
-             coalesce(sum(s.share) FILTER (WHERE o.rating = 1), 0)::float AS thumbs_up,
-             coalesce(sum(s.share) FILTER (WHERE o.rating = -1), 0)::float AS thumbs_down
+             round(coalesce(sum(s.share) FILTER (WHERE o.outcome = 'used'), 0))::int AS used,
+             round(coalesce(sum(s.share) FILTER (WHERE o.outcome = 'discarded'), 0))::int AS discarded,
+             round(coalesce(sum(s.share) FILTER (WHERE o.rating = 1), 0))::int AS thumbs_up,
+             round(coalesce(sum(s.share) FILTER (WHERE o.rating = -1), 0))::int AS thumbs_down
       FROM usage_event_rooftops s
       JOIN usage_events e ON e.id = s.event_id
       JOIN rooftops r ON r.id = s.rooftop_id
@@ -71,16 +72,16 @@ export async function usageReport({ from, to }) {
 
       -- Requests from users with no active rooftop (e.g. admins)
       SELECT NULL, 'Unassigned',
-             count(*) FILTER (WHERE e.status = 'ok')::float,
-             count(*) FILTER (WHERE e.status = 'ok' AND e.mode = 'enhance')::float,
-             count(*) FILTER (WHERE e.status = 'ok' AND e.mode = 'response')::float,
-             coalesce(sum(e.input_tokens + e.output_tokens), 0)::float,
+             count(*) FILTER (WHERE e.status = 'ok')::int,
+             count(*) FILTER (WHERE e.status = 'ok' AND e.mode = 'enhance')::int,
+             count(*) FILTER (WHERE e.status = 'ok' AND e.mode = 'response')::int,
+             coalesce(sum(e.input_tokens + e.output_tokens), 0)::bigint,
              coalesce(sum(e.cost_usd), 0)::float,
              count(DISTINCT e.user_id)::int,
-             count(o.request_id) FILTER (WHERE o.outcome = 'used')::float,
-             count(o.request_id) FILTER (WHERE o.outcome = 'discarded')::float,
-             count(o.request_id) FILTER (WHERE o.rating = 1)::float,
-             count(o.request_id) FILTER (WHERE o.rating = -1)::float
+             count(o.request_id) FILTER (WHERE o.outcome = 'used')::int,
+             count(o.request_id) FILTER (WHERE o.outcome = 'discarded')::int,
+             count(o.request_id) FILTER (WHERE o.rating = 1)::int,
+             count(o.request_id) FILTER (WHERE o.rating = -1)::int
       FROM usage_events e
       LEFT JOIN result_outcomes o ON o.request_id = e.request_id
       WHERE (e.created_at AT TIME ZONE ${tz})::date BETWEEN ${from}::date AND ${to}::date
@@ -130,6 +131,7 @@ export async function usageReport({ from, to }) {
   num([totals], 'input_tokens');
   num([totals], 'output_tokens');
   num(byUser, 'tokens');
+  num(byRooftop, 'tokens');
 
   // How each button's results fare (only requests from extension 3.3.0+, which report a variant)
   const byVariant = await sql`

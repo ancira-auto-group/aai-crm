@@ -39,7 +39,7 @@ Open the admin page at [aai-crm.ancira.app/admin](https://aai-crm.ancira.app/adm
 
 People at several rooftops get a **Current store** dropdown in the extension popup and settings page (also shown in the Enhance/Reply window). It starts on their first store (alphabetical) and remembers their choice. The AI uses that store's details, and each request counts fully toward it.
 
-Each request is recorded with the rooftop it counted toward at the time, so moving someone to another rooftop doesn't rewrite past reports. (Requests made before 3.3.1 by people at several stores without a store chosen were split evenly among their stores, so older reports can show fractions.)
+Each request is recorded with the rooftop it counted toward at the time, so moving someone to another rooftop doesn't rewrite past reports. (Requests made before 3.3.1 by people at several stores without a store chosen were split evenly among their stores. Rooftop counts are rounded to whole numbers, so for older date ranges the rooftop rows can differ from the overall total by a request or so.)
 
 ### AI models
 

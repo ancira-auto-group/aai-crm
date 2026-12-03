@@ -22,7 +22,7 @@ async function api(path, { method = 'GET', body } = {}) {
 }
 
 const money = (n) => `$${Number(n || 0).toFixed(n > 0 && n < 1 ? 4 : 2)}`;
-const count = (n) => Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 1 });
+const count = (n) => Math.round(Number(n || 0)).toLocaleString(); // Whole numbers only
 // Share of results people used (Copy & Close) out of those they used or closed; '—' when none reported yet
 const usedRate = (used, discarded) => (used + discarded > 0 ? `${Math.round((100 * used) / (used + discarded))}%` : '—');
 const thumbs = (up, down) => (up || down ? `${count(up)} / ${count(down)}` : '—');
