@@ -1,4 +1,4 @@
-import { checkCredentials, createSession, publicUser, SESSION_COOKIE } from '../../../../lib/auth.js';
+import { createSession, publicUser, SESSION_COOKIE, signIn } from '../../../../lib/auth.js';
 import { json, readJson, route, str } from '../../../../lib/http.js';
 import { getUserRooftops } from '../../../../lib/rooftops.js';
 import { checkExtensionVersion } from '../../../../lib/version.js';
@@ -16,7 +16,7 @@ export const POST = route(async (request) => {
   const password = typeof body.password === 'string' ? body.password : '';
   const client = body.client === 'web' ? 'web' : 'extension';
 
-  const user = await checkCredentials(email, password);
+  const user = await signIn(email, password);
   const { token, maxAgeSeconds } = await createSession(user.id, client);
 
   const full = { ...user, rooftops: await getUserRooftops(user.id) };

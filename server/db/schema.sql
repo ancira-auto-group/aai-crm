@@ -160,3 +160,8 @@ CREATE TABLE IF NOT EXISTS result_outcomes (
   rating      smallint CHECK (rating IN (-1, 1)),              -- thumbs down / up (NULL = none)
   updated_at  timestamptz NOT NULL DEFAULT now()
 );
+
+-- Ancira Auth (auth.ancira.app) sign-in. hub_id links a user to their Ancira account; sessions record when
+-- Ancira Auth last confirmed the person's access. Unused until SSO_HUB_URL and SSO_APP_KEY are set.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS hub_id uuid UNIQUE;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS hub_checked_at timestamptz;

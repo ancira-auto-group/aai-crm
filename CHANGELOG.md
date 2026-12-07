@@ -4,6 +4,12 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
+## [3.6.0] - Unreleased
+
+- **Ancira Auth sign-in (off until configured)**: with `SSO_HUB_URL` and `SSO_APP_KEY` set, the extension's and admin page's sign-in form checks the email and password with Ancira Auth (auth.ancira.app), the one password for every Ancira app. Nothing changes in the extension. People sign in with the password they already use here, which then becomes their Ancira password
+- Name, role and rooftops come from Ancira Auth (Ancira Admins and Super Admins are admins here). Sessions are re-checked every 5 minutes, so removing someone there signs them out here; existing extension sessions are linked without signing in again. If Ancira Auth can't be reached, signed-in people keep working
+- Admin page with Ancira Auth on: people are added, edited, reset and removed in Ancira Auth (links on the Users tab); only each person's AI model and the developer setting are edited here. The extension's "change password" points to Ancira Auth
+- Server: `users.hub_id` and `sessions.hub_checked_at` (run `npm run migrate`)
 ## [3.5.0] - 2026-12-07
 
 - **English preview for Spanish texts**: when the selected customer message or the suggested result is in Spanish, the Enhance/Reply window shows an English translation under it, so people who don't read Spanish know what the customer asked and what they're about to send. Copy & Close still inserts the Spanish. After you edit a Spanish result, click **Update translation** to refresh the preview. Phone numbers, emails and SSNs are redacted before translating, as for every AI request

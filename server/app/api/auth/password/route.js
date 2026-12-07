@@ -2,6 +2,7 @@ import {
   hashPassword, requireUser, revokeAllSessions, validateNewPassword, verifyPassword
 } from '../../../../lib/auth.js';
 import { sql } from '../../../../lib/db.js';
+import { hubEnabled, hubLinks } from '../../../../lib/hub.js';
 import { HttpError, json, readJson, route } from '../../../../lib/http.js';
 
 export const runtime = 'nodejs';
@@ -12,6 +13,9 @@ export const runtime = 'nodejs';
  * Signs out the user's other sessions.
  */
 export const POST = route(async (request) => {
+  if (hubEnabled()) {
+    throw new HttpError(409, `Passwords are managed in Ancira Auth now. Change yours at ${hubLinks().account}`, 'managed_by_hub');
+  }
   const user = await requireUser(request, { allowPasswordChange: true });
   const body = await readJson(request);
 

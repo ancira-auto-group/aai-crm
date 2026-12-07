@@ -1,5 +1,6 @@
 import { requireUser } from '../../../../lib/auth.js';
 import { sql } from '../../../../lib/db.js';
+import { hubEnabled } from '../../../../lib/hub.js';
 import { HttpError, json, readJson, route, str } from '../../../../lib/http.js';
 import { storeFields } from './fields.js';
 
@@ -34,5 +35,6 @@ export const POST = route(async (request) => {
   if (!rooftop) {
     throw new HttpError(409, `A rooftop named "${name}" already exists`);
   }
-  return json({ rooftop }, { status: 201 });
+  // hubManaged: Ancira Auth assigns rooftops, so the admin is told to add it to the app's locations there
+  return json({ rooftop, hubManaged: hubEnabled() }, { status: 201 });
 });

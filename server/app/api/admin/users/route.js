@@ -2,6 +2,7 @@ import { generateTempPassword, hashPassword, requireUser } from '../../../../lib
 import { sql } from '../../../../lib/db.js';
 import { HttpError, json, readJson, route, str } from '../../../../lib/http.js';
 import { modelList } from '../../../../lib/models.js';
+import { hubEnabled, hubLinks, managedByHub } from '../../../../lib/hub.js';
 import { setUserRooftops } from '../../../../lib/rooftops.js';
 import { checkUserFields } from './validate.js';
 
@@ -12,7 +13,7 @@ export const dynamic = 'force-dynamic';
 export const GET = route(async (request) => {
   await requireUser(request, { admin: true });
   const users = await sql`
-    SELECT u.id, u.email, u.name, u.role, u.model, u.active, u.is_developer,
+    SELECT u.id, u.email, u.name, u.role, u.model, u.active, u.is_developer, u.hub_id IS NOT NULL AS linked,
            u.must_change_password, u.created_at, u.last_active_at,
            (u.locked_until IS NOT NULL AND u.locked_until > now()) AS locked,
            (SELECT count(*) FROM usage_events e
@@ -26,7 +27,8 @@ export const GET = route(async (request) => {
            ), '[]'::json) AS rooftops
     FROM users u
     ORDER BY u.active DESC, lower(coalesce(nullif(u.name, ''), u.email))`;
-  return json({ users, models: modelList() });
+  // hub: links to Ancira Auth when people are managed there (the page then hides its own user editing)
+  return json({ users, models: modelList(), hub: hubEnabled() ? hubLinks() : null });
 });
 
 /**
@@ -35,6 +37,9 @@ export const GET = route(async (request) => {
  */
 export const POST = route(async (request) => {
   await requireUser(request, { admin: true });
+  if (hubEnabled()) {
+    throw managedByHub();
+  }
   const body = await readJson(request);
 
   const email = str(body.email, { field: 'Email', max: 254, required: true }).toLowerCase();

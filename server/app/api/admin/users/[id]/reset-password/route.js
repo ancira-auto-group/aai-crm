@@ -1,5 +1,6 @@
 import { generateTempPassword, hashPassword, requireUser, revokeAllSessions } from '../../../../../../lib/auth.js';
 import { sql } from '../../../../../../lib/db.js';
+import { hubEnabled, managedByHub } from '../../../../../../lib/hub.js';
 import { HttpError, intId, json, route } from '../../../../../../lib/http.js';
 
 export const runtime = 'nodejs';
@@ -10,6 +11,9 @@ export const runtime = 'nodejs';
  */
 export const POST = route(async (request, { params }) => {
   await requireUser(request, { admin: true });
+  if (hubEnabled()) {
+    throw managedByHub();
+  }
   const id = intId((await params).id);
 
   const tempPassword = generateTempPassword();

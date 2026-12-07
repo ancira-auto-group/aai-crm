@@ -415,8 +415,42 @@ function UserForm({ initial, rooftops, models, onSubmit, onCancel, submitLabel, 
   );
 }
 
+/** With Ancira Auth on, only a person's AI model (and, for admins, the developer setting) is edited here. */
+function ModelForm({ user, models, onSubmit, onCancel }) {
+  const [model, setModel] = useState(user.model ?? '');
+  const [isDeveloper, setIsDeveloper] = useState(!!user.is_developer);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await onSubmit(user.role === 'admin' ? { model, isDeveloper } : { model });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="row" onSubmit={submit}>
+      <label>Model
+        <select value={model} onChange={(e) => setModel(e.target.value)} autoFocus>
+          <option value="">Default ({models.find((m) => m.default)?.label || 'server default'})</option>
+          {models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+        </select>
+      </label>
+      {user.role === 'admin' && (
+        <label className="check">
+          <input type="checkbox" checked={isDeveloper} onChange={(e) => setIsDeveloper(e.target.checked)} /> Developer (sees Feedback)
+        </label>
+      )}
+      <button className="btn small primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+      <button type="button" className="btn small" onClick={onCancel}>Cancel</button>
+    </form>
+  );
+}
+
 function UsersTab({ me }) {
   const [users, setUsers] = useState(null);
+  const [hub, setHub] = useState(null);
   const [models, setModels] = useState([]);
   const [rooftops, setRooftops] = useState([]);
   const [notice, setNotice] = useState(null);
@@ -430,6 +464,7 @@ function UsersTab({ me }) {
       const [u, r] = await Promise.all([api('/api/admin/users'), api('/api/admin/rooftops')]);
       setUsers(u.users);
       setModels(u.models);
+      setHub(u.hub);
       setRooftops(r.rooftops);
     } catch (err) {
       setNotice({ type: 'error', text: err.message });
@@ -498,12 +533,20 @@ function UsersTab({ me }) {
             Inactive ({people.length - usedThisWeek})
           </button>
           <input placeholder="Search name, email, rooftop" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ maxWidth: 260 }} />
-          {!adding && <button className="btn primary" onClick={() => { setAdding(true); setEditing(null); }}>Add user</button>}
+          {hub
+            ? <a className="btn primary" href={hub.addPerson} target="_blank" rel="noopener">Add person in Ancira Auth</a>
+            : !adding && <button className="btn primary" onClick={() => { setAdding(true); setEditing(null); }}>Add user</button>}
         </div>
 
         {users && (
           <p className="muted" style={{ margin: '10px 0 0' }}>
             {usedThisWeek} of {people.length} people used AAI in the last 7 days.
+          </p>
+        )}
+        {hub && (
+          <p className="muted" style={{ margin: '10px 0 0' }}>
+            People, roles, rooftops and passwords are managed in <a href={hub.people} target="_blank" rel="noopener">Ancira Auth</a>.
+            Here you only choose each person&apos;s AI model and, for admins, the developer setting.
           </p>
         )}
 
@@ -522,10 +565,12 @@ function UsersTab({ me }) {
                 {shown.map((u) => editing === u.id ? (
                   <tr key={u.id}><td colSpan={6}>
                     <div className="muted" style={{ marginBottom: 8 }}>{u.email}</div>
-                    <UserForm
+                    {hub ? (
+                      <ModelForm user={u} models={models} onSubmit={(form) => update(u.id, form)} onCancel={() => setEditing(null)} />
+                    ) : <UserForm
                       initial={{ name: u.name, role: u.role, rooftopIds: u.rooftops.map((r) => r.id), model: u.model ?? '', isDeveloper: !!u.is_developer }}
                       rooftops={rooftops} models={models} submitLabel="Save"
-                      onSubmit={(form) => update(u.id, form)} onCancel={() => setEditing(null)} />
+                      onSubmit={(form) => update(u.id, form)} onCancel={() => setEditing(null)} />}
                   </td></tr>
                 ) : (
                   <tr key={u.id} className={u.active ? '' : 'inactive'}>
@@ -535,7 +580,7 @@ function UsersTab({ me }) {
                       {u.role === 'admin' && u.is_developer && <span className="badge admin">Developer</span>}{' '}
                       {!u.active && <span className="badge">Disabled</span>}{' '}
                       {u.locked && <span className="badge warn">Locked</span>}{' '}
-                      {u.must_change_password && u.active && <span className="badge warn">Temp password</span>}
+                      {!hub && u.must_change_password && u.active && <span className="badge warn">Temp password</span>}
                       {u.name && <div className="muted" style={{ fontSize: 12 }}>{u.email}</div>}
                     </td>
                     <td>
@@ -552,6 +597,12 @@ function UsersTab({ me }) {
                     </td>
                     <td className="hide-sm">{when(u.last_active_at)}</td>
                     <td>
+                      {hub ? (
+                        <div className="actions">
+                          <button className="btn small" onClick={() => { setEditing(u.id); setAdding(false); }}>Settings</button>
+                          <a className="btn small" href={hub.personByRef + u.id} target="_blank" rel="noopener">Manage in Ancira Auth</a>
+                        </div>
+                      ) : (
                       <div className="actions">
                         <button className="btn small" onClick={() => { setEditing(u.id); setAdding(false); }}>Edit</button>
                         {u.locked && <button className="btn small" onClick={() => update(u.id, { unlock: true }, `Unlocked ${u.email}`)}>Unlock</button>}
@@ -560,6 +611,7 @@ function UsersTab({ me }) {
                           ? <button className="btn small danger" onClick={() => update(u.id, { active: false }, `Disabled ${u.email} and signed them out`)}>Disable</button>
                           : <button className="btn small" onClick={() => update(u.id, { active: true }, `Enabled ${u.email}`)}>Enable</button>)}
                       </div>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -618,8 +670,13 @@ function RooftopsTab() {
   const add = (e) => {
     e.preventDefault();
     act(async () => {
-      await api('/api/admin/rooftops', { method: 'POST', body: draft });
-      setNotice({ type: 'success', text: `Added ${draft.name}` });
+      const data = await api('/api/admin/rooftops', { method: 'POST', body: draft });
+      setNotice({
+        type: 'success',
+        text: data.hubManaged
+          ? `Added ${draft.name}. To give people this store, add this line to AAI CRM's locations in Ancira Auth (Apps page): ${data.rooftop.id} ${draft.name}`
+          : `Added ${draft.name}`
+      });
       setDraft(EMPTY_STORE);
     });
   };

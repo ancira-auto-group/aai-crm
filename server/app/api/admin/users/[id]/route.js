@@ -1,6 +1,7 @@
 import { requireUser, revokeAllSessions } from '../../../../../lib/auth.js';
 import { sql } from '../../../../../lib/db.js';
 import { HttpError, intId, json, readJson, route, str } from '../../../../../lib/http.js';
+import { hubEnabled, managedByHub } from '../../../../../lib/hub.js';
 import { getUserRooftops, setUserRooftops } from '../../../../../lib/rooftops.js';
 import { checkUserFields } from '../validate.js';
 
@@ -12,11 +13,15 @@ export const runtime = 'nodejs';
  * Leaving rooftopIds out keeps the current assignments.
  * Users are disabled rather than deleted so their usage history stays attributed.
  * Disabling a user signs them out everywhere.
+ * With Ancira Auth on, only the model and developer setting can change here; everything else is managed there.
  */
 export const PATCH = route(async (request, { params }) => {
   const admin = await requireUser(request, { admin: true });
   const id = intId((await params).id);
   const body = await readJson(request);
+  if (hubEnabled() && Object.keys(body).some((k) => k !== 'model' && k !== 'isDeveloper')) {
+    throw managedByHub();
+  }
 
   const [existing] = await sql`SELECT * FROM users WHERE id = ${id}`;
   if (!existing) {

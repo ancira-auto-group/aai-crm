@@ -21,6 +21,25 @@ Data lives in Neon Postgres (`db/schema.sql`).
 | `ALLOWED_EXTENSION_IDS` | No | Comma-separated Chrome extension IDs allowed to call the API. If unset, any extension may call it (it still needs a valid sign-in). |
 | `OPENAI_BASE_URL` | No | Override the OpenAI API base URL (for testing against a mock) |
 | `DATABASE_DRIVER` | No | Set to `pg` to use a regular local Postgres instead of Neon's HTTP driver (local development only) |
+| `SSO_HUB_URL` | No | `https://auth.ancira.app`. With `SSO_APP_KEY`, turns on Ancira Auth sign-in (below). |
+| `SSO_APP_KEY` | No | This app's key from Ancira Auth (Apps → AAI CRM → Create app key). Secret. |
+
+## Ancira Auth sign-in
+
+With `SSO_HUB_URL` and `SSO_APP_KEY` set, people use their one Ancira password (auth.ancira.app) here too:
+
+- The extension's and admin page's sign-in form is unchanged; the server checks the email and password with
+  Ancira Auth and creates or updates the local user from it (name, role, rooftops). Ancira Admins and Super
+  Admins are `admin` here; Users and Managers are `user`. Rooftop ids are the location codes in Ancira Auth.
+- Sessions are re-checked with Ancira Auth every 5 minutes, so removing someone there signs them out here.
+  Extension sessions from before the switch are linked by user id, so nobody has to sign in again.
+  If Ancira Auth can't be reached, signed-in people keep working and new sign-ins are asked to retry.
+- People, roles, rooftop assignments and passwords are managed in Ancira Auth; the admin page links there.
+  Only each person's AI model is still set here. The extension's "change password" points to Ancira Auth.
+- A new rooftop added here must also be added to AAI CRM's locations in Ancira Auth (`<id> <name>`)
+  before people can be assigned to it.
+
+Unset either variable to go back to this app's own passwords.
 
 ## First-time setup
 
