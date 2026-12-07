@@ -6,7 +6,7 @@ import { HttpError, readJson, route, str } from '../../../lib/http.js';
 import { estimateCost, modelFor } from '../../../lib/models.js';
 import { streamChat } from '../../../lib/openai.js';
 import { getPrompt, MODES } from '../../../lib/prompts.js';
-import { attributeUsage } from '../../../lib/rooftops.js';
+import { attributeUsage, requestRooftops } from '../../../lib/rooftops.js';
 import { checkExtensionVersion } from '../../../lib/version.js';
 
 export const runtime = 'nodejs';
@@ -122,12 +122,8 @@ export const POST = route(async (request) => {
   const variant = str(body.variant, { field: 'Variant', max: 40 }) || null;
   const conversation = parseConversation(body.conversation);
 
-  // A multi-store user's request counts toward the store they picked (their own active rooftops only).
-  // With no valid pick (none chosen yet, or an older extension), it counts toward their first active store,
-  // alphabetically: the same one the extension preselects. Users with no active store stay unassigned.
-  const active = user.rooftops.filter((r) => r.active);
-  const chosen = active.find((r) => r.id === body.rooftopId) || active[0];
-  const rooftops = chosen ? [chosen] : [];
+  // A multi-store user's request counts toward the store they picked, else their first active store
+  const rooftops = requestRooftops(user, body.rooftopId);
 
   const model = modelFor(user);
   const messages = buildMessages(await getPrompt(mode), mode, text, instructions, rooftops, conversation);

@@ -181,7 +181,7 @@ chrome.commands.onCommand.addListener((command, tab) => {
 });
 
 // The only actions content scripts (running inside CRM pages) may trigger
-const CONTENT_SCRIPT_ACTIONS = new Set(['getStatus', 'openOptions', 'setLastStore', 'sendFeedback', 'sendOutcome']);
+const CONTENT_SCRIPT_ACTIONS = new Set(['getStatus', 'openOptions', 'setLastStore', 'sendFeedback', 'sendOutcome', 'translate']);
 
 const HANDLERS = {
   // What happened to a result (used / discarded / edited) and its thumbs rating; best effort
@@ -203,6 +203,15 @@ const HANDLERS = {
       originalText: String(request.originalText || '').slice(0, 8000),
       aiText: String(request.aiText || '').slice(0, 8000)
     }
+  }),
+  // English preview of a Spanish (or other non-English) text; the content script has already redacted PII
+  translate: (request) => callServer('/api/translate', {
+    method: 'POST',
+    body: {
+      text: String(request.text || '').slice(0, 4000),
+      rooftopId: Number.isInteger(request.rooftopId) ? request.rooftopId : null
+    },
+    signal: AbortSignal.timeout(30000)
   }),
   getStatus: () => getStatus(),
   getAccount: () => getAccount(),

@@ -21,6 +21,8 @@ scripts/     Repository tooling (version check)
 
 In the VinSolutions SMS window, the AI also sees the last few texts in the conversation ("+ last N texts for context" appears in the window), so it knows what was already said. Select one of the texts to reply to it; only that text and the ones before it are used.
 
+When the customer's message or the AI's suggestion is in Spanish, the window also shows an **English** translation under it, for people who don't read Spanish. It's a preview only: Copy & Close inserts the Spanish. If you edit a Spanish suggestion, click **Update translation** to refresh the preview.
+
 Phone numbers, email addresses and Social Security numbers are replaced with placeholders before text leaves the browser. This applies to the conversation texts too.
 
 Forgot your password? Ask your administrator to reset it.
@@ -49,7 +51,7 @@ Each request is recorded with the rooftop it counted toward at the time, so movi
 | GPT-6.1 Terra | $1.00 / $5.00 | Better writing for about 10× Luna's cost |
 | GPT-6.1 Sol | $2.00 / $10.00 | Highest quality |
 
-A typical message costs well under a cent even on Sol. Costs on the admin page are estimates from list prices; your OpenAI billing dashboard has the exact amounts. Prices are set in `server/lib/models.js`.
+A typical message costs well under a cent even on Sol. English previews of Spanish texts use the same model and add their cost to the user and store, but aren't counted as requests. Costs on the admin page are estimates from list prices; your OpenAI billing dashboard has the exact amounts. Prices are set in `server/lib/models.js`.
 
 ## For developers
 

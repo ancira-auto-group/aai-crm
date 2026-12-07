@@ -26,6 +26,15 @@ const TONE_CHIPS = [
   { label: 'Spanish', instruction: 'Write it in Spanish.' }
 ];
 
+// Common Spanish and English words, to tell when a text is in Spanish and needs an English preview
+const SPANISH_WORDS = new Set(('que de el la los las un una por para con es está están estoy esta este eso pero ' +
+  'como cómo cuando cuándo cuánto cuanto donde dónde qué quiero quisiera tiene tengo tienen puede puedo podemos ' +
+  'hola gracias buenos buenas días tardes noches sí señor señora usted ustedes nosotros mañana hoy ayer ' +
+  'carro coche camioneta precio pago pagos enganche crédito cita favor bien muy más también ya hay ' +
+  'le les lo mi mis su sus nos del al ahorita entonces disponible todavía necesito').split(' '));
+const ENGLISH_WORDS = new Set(('the and to you your is are for we it that have has can will of on with this ' +
+  'what when how thanks thank hi hello please would could our my be at do not just').split(' '));
+
 // SMS encoding (GSM-7): basic characters count as 1, extension characters as 2
 const GSM7_BASIC = '@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà';
 const GSM7_EXTENDED = '^{}\\[~]|€\f';
@@ -47,6 +56,7 @@ let shortcuts = { enhance: '', response: '' };
 let storeChoices = []; // Active stores for a multi-store user ([] for single-store users): [{ id, name }]
 let currentStoreId = null; // Store chosen for this modal, or null for "not sure" / single-store users
 let conversation = []; // Recent texts from the CRM's SMS window, captured when an action starts (already redacted)
+let originalEnglish = null; // English preview of the selected text, when it's in Spanish: { status, text }
 const watchedDocs = new WeakSet();
 
 // SVG Icons
@@ -110,6 +120,27 @@ function detectAndRedactPII(text) {
   }
 
   return { redactedText, hasPII, piiTypes };
+}
+
+/**
+ * Whether a text looks Spanish (more Spanish words than English ones), so people who don't read Spanish
+ * get an English preview. Mixed texts count as Spanish when most of the common words are Spanish.
+ */
+function looksSpanish(text) {
+  const words = (text || '').toLowerCase().match(/[a-záéíóúüñ]+/g) || [];
+  let spanish = 0;
+  let english = 0;
+  for (const word of words) {
+    if (SPANISH_WORDS.has(word)) {
+      spanish++;
+    } else if (ENGLISH_WORDS.has(word)) {
+      english++;
+    }
+  }
+  if (/[ñ¿¡]/i.test(text) && spanish >= 1 && english === 0) {
+    return true;
+  }
+  return spanish >= 2 && spanish > english;
 }
 
 /**
@@ -670,6 +701,7 @@ function createModal(mode = 'enhance') {
   versions = [];
   outcomeReported = false;
   versionIndex = -1;
+  originalEnglish = null;
 
   modal = document.createElement('div');
   modal.className = 'aai-crm-modal';
@@ -684,6 +716,7 @@ function createModal(mode = 'enhance') {
         <div class="aai-crm-section">
           <label>${originalLabel}${conversation.length ? ` <span class="aai-crm-context-note" title="The AI also sees the last ${conversation.length} texts in this conversation, so it knows what was already said">+ last ${conversation.length} texts for context</span>` : ''}</label>
           <div class="aai-crm-original-text">${escapeHtml(currentSelection)}</div>
+          <div class="aai-crm-translation aai-crm-translation-original" aria-live="polite" style="display: none;"></div>
         </div>
         <div class="aai-crm-section aai-crm-result-section">
           <div class="aai-crm-result-header">
@@ -704,6 +737,7 @@ function createModal(mode = 'enhance') {
           </div>
           <textarea id="aai-crm-result" class="aai-crm-enhanced-text" style="display: none;" rows="8"></textarea>
           <div class="aai-crm-counter" style="display: none;" aria-live="polite"></div>
+          <div class="aai-crm-translation aai-crm-translation-result" aria-live="polite" style="display: none;"></div>
           <div class="aai-crm-error" role="alert" style="display: none;"></div>
           <div class="aai-crm-chips" style="display: none;" role="group" aria-label="Quick tweaks"></div>
         </div>
@@ -811,9 +845,15 @@ function createModal(mode = 'enhance') {
       versions[versionIndex].text = textareaEl.value;
     }
     updateCounter();
+    updateResultTranslation();
   });
 
   modal.querySelector('.aai-crm-modal-content').focus();
+
+  // A Spanish customer message gets an English preview, for people who don't read Spanish
+  if (looksSpanish(currentSelection)) {
+    translateOriginal();
+  }
 
   // Initial generation
   generateEnhancedText();
@@ -926,6 +966,7 @@ function showVersion(index) {
   updateVersionNav();
   updateCounter();
   updateRatingButtons();
+  updateResultTranslation();
 }
 
 /**
@@ -963,6 +1004,136 @@ function updateRatingButtons() {
     btn.classList.toggle('active', pressed);
     btn.setAttribute('aria-pressed', String(pressed));
   });
+}
+
+/**
+ * Ask the server for an English version of a text. PII is redacted first, as for every AI request.
+ * Resolves with the English text; rejects with an Error whose message can be shown.
+ */
+function requestEnglish(text) {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage({
+      action: 'translate',
+      text: detectAndRedactPII(text).redactedText,
+      rooftopId: currentStoreId
+    }, (response) => {
+      if (chrome.runtime.lastError || !response?.ok || !response.data?.english) {
+        reject(new Error(response?.error || 'Could not translate'));
+      } else {
+        resolve(response.data.english);
+      }
+    });
+  });
+}
+
+/**
+ * Show an English preview box: { status: 'loading' | 'ready' | 'error' | 'stale' | 'offer', text, onAction }
+ * 'stale': the text was edited since it was translated; 'offer': not translated yet, with a button to do it.
+ */
+function renderTranslation(el, { status, text = '', onAction = null, note = '' }) {
+  el.replaceChildren();
+  el.style.display = 'block';
+  el.classList.toggle('aai-crm-translation-muted', status !== 'ready');
+
+  const label = document.createElement('span');
+  label.className = 'aai-crm-translation-label';
+  label.textContent = 'English';
+  if (note) {
+    const noteEl = document.createElement('span');
+    noteEl.className = 'aai-crm-translation-note';
+    noteEl.textContent = ` · ${note}`;
+    label.appendChild(noteEl);
+  }
+  el.appendChild(label);
+
+  const body = document.createElement('div');
+  body.className = 'aai-crm-translation-text';
+  body.textContent = {
+    loading: 'Translating...',
+    error: `Couldn't translate: ${text}`,
+    offer: 'This looks like Spanish.'
+  }[status] ?? text;
+  el.appendChild(body);
+
+  if (onAction) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'aai-crm-translation-btn';
+    button.textContent = { error: 'Try again', stale: 'Update translation', offer: 'Show in English' }[status] || 'Translate';
+    button.addEventListener('click', onAction);
+    el.appendChild(button);
+  }
+}
+
+/**
+ * English preview of the selected customer message
+ */
+function translateOriginal() {
+  const el = modal.querySelector('.aai-crm-translation-original');
+  const forModal = modal;
+  originalEnglish = { status: 'loading' };
+  renderTranslation(el, originalEnglish);
+  requestEnglish(currentSelection)
+    .then((english) => { originalEnglish = { status: 'ready', text: english }; })
+    .catch((error) => { originalEnglish = { status: 'error', text: error.message, onAction: translateOriginal }; })
+    .finally(() => {
+      if (modal === forModal) {
+        renderTranslation(el, originalEnglish);
+      }
+    });
+}
+
+/**
+ * English preview of the result on screen, when it's in Spanish. The AI's own text is translated
+ * automatically; after the user edits it, they choose when to update the translation.
+ */
+function updateResultTranslation() {
+  const el = modal?.querySelector('.aai-crm-translation-result');
+  const version = versions[versionIndex];
+  if (!el || !version || generationPort) {
+    return;
+  }
+  const text = modal.querySelector('.aai-crm-enhanced-text').value.trim();
+  if (!looksSpanish(text)) {
+    el.style.display = 'none';
+    return;
+  }
+
+  const note = 'preview only, Copy & Close inserts the Spanish';
+  const translate = () => {
+    const forModal = modal;
+    version.englishStatus = 'loading';
+    version.englishFor = text;
+    updateResultTranslation();
+    requestEnglish(text)
+      .then((english) => {
+        version.english = english;
+        version.englishStatus = 'ready';
+      })
+      .catch((error) => {
+        version.englishStatus = 'error';
+        version.englishError = error.message;
+      })
+      .finally(() => {
+        if (modal === forModal && versions[versionIndex] === version) {
+          updateResultTranslation();
+        }
+      });
+  };
+
+  if (version.englishStatus === 'loading') {
+    renderTranslation(el, { status: 'loading', note });
+  } else if (version.englishFor === text && version.englishStatus === 'ready') {
+    renderTranslation(el, { status: 'ready', text: version.english, note });
+  } else if (version.englishFor === text && version.englishStatus === 'error') {
+    renderTranslation(el, { status: 'error', text: version.englishError, onAction: translate, note });
+  } else if (version.english) {
+    renderTranslation(el, { status: 'stale', text: version.english, onAction: translate, note: 'before your edits' });
+  } else if (text === (version.aiText || '').trim()) {
+    translate();
+  } else {
+    renderTranslation(el, { status: 'offer', onAction: translate, note });
+  }
 }
 
 /**
@@ -1035,6 +1206,7 @@ function generateEnhancedText(additionalContext = '', label = '', variant = '') 
   errorEl.style.display = 'none';
   setResultControlsVisible(false);
   updateCounter();
+  modal.querySelector('.aai-crm-translation-result').style.display = 'none';
 
   // Detect and redact PII before it leaves the browser
   const { redactedText, hasPII, piiTypes } = detectAndRedactPII(currentSelection);
