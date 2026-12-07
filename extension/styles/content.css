@@ -237,6 +237,63 @@
   overflow-y: auto;
 }
 
+/* English preview of a Spanish message or result */
+.aai-crm-translation {
+  flex: none;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-left: 3px solid #6366f1;
+  border-radius: 6px;
+  background: #eef2ff;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #312e81;
+}
+
+.aai-crm-translation-muted {
+  color: #6b7280;
+  border-left-color: #c7d2fe;
+}
+
+.aai-crm-translation-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #4338ca;
+}
+
+.aai-crm-translation-note {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #6b7280;
+}
+
+.aai-crm-translation-text {
+  white-space: pre-wrap;
+  max-height: min(110px, 14vh);
+  overflow-y: auto;
+}
+
+.aai-crm-translation-btn {
+  margin-top: 4px;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: #4338ca;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.aai-crm-translation-btn:focus-visible {
+  outline: 2px solid #6366f1;
+  outline-offset: 2px;
+}
+
 /* PII Warning */
 .aai-crm-context-note {
   font-weight: 400;
@@ -474,7 +531,8 @@
 /* Feedback */
 /* While writing feedback, hide the result tweaks so the form fits in small windows */
 .aai-crm-feedback-open .aai-crm-chips,
-.aai-crm-feedback-open .aai-crm-counter {
+.aai-crm-feedback-open .aai-crm-counter,
+.aai-crm-feedback-open .aai-crm-translation-result {
   display: none !important;
 }
 
@@ -717,6 +775,15 @@
     max-height: min(110px, 14vh);
   }
 
+  .aai-crm-translation {
+    margin-top: 6px;
+    padding: 6px 10px;
+  }
+
+  .aai-crm-translation-text {
+    max-height: min(80px, 11vh);
+  }
+
   .aai-crm-enhanced-text {
     padding: 8px 10px;
   }
@@ -775,6 +842,10 @@
 @media (max-height: 560px) {
   .aai-crm-original-text {
     max-height: 64px;
+  }
+
+  .aai-crm-translation-text {
+    max-height: 48px;
   }
 
   .aai-crm-enhanced-text {

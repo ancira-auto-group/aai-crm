@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS usage_events (
   id             bigserial PRIMARY KEY,
   user_id        integer REFERENCES users(id) ON DELETE SET NULL,
   rooftop_id     integer REFERENCES rooftops(id) ON DELETE SET NULL,
-  mode           text NOT NULL,                        -- 'enhance' | 'response'
+  mode           text NOT NULL,                        -- 'enhance' | 'response' | 'translate' (English preview)
   model          text NOT NULL,
   input_tokens   integer NOT NULL DEFAULT 0,
   output_tokens  integer NOT NULL DEFAULT 0,

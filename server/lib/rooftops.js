@@ -66,3 +66,14 @@ export async function attributeUsage(eventId, rooftops) {
     INSERT INTO usage_event_rooftops (event_id, rooftop_id, share)
     SELECT ${eventId}, unnest(${active}::int[]), ${share}`;
 }
+
+/**
+ * The store an AI request counts toward: the one a multi-store user picked (their own active rooftops only),
+ * else their first active store, alphabetically (the same one the extension preselects).
+ * Users with no active store get [] and their requests stay unassigned.
+ */
+export function requestRooftops(user, rooftopId) {
+  const active = user.rooftops.filter((r) => r.active);
+  const chosen = active.find((r) => r.id === rooftopId) || active[0];
+  return chosen ? [chosen] : [];
+}

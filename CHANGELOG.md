@@ -4,6 +4,11 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
+## [3.5.0] - 2026-12-07
+
+- **English preview for Spanish texts**: when the selected customer message or the suggested result is in Spanish, the Enhance/Reply window shows an English translation under it, so people who don't read Spanish know what the customer asked and what they're about to send. Copy & Close still inserts the Spanish. After you edit a Spanish result, click **Update translation** to refresh the preview. Phone numbers, emails and SSNs are redacted before translating, as for every AI request
+- Server: new `POST /api/translate`. Translations are recorded in usage with mode `translate`: their tokens and cost count toward the user and store, but they aren't counted as requests on the Usage tab or in the extension popup
+
 ## [3.4.1] - 2026-12-03
 
 - Usage tab: request, result and token counts per rooftop are whole numbers (rounded), also in the CSV export. Requests split between stores before 3.3.1 no longer show as fractions; rooftop rows can now differ from the overall total by a request or so. Server only: the extension is unchanged, so there's nothing to upload
