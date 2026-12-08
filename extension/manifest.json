@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AAI for CRM - Text Enhancement",
-  "version": "3.6.0",
+  "version": "3.7.0",
   "description": "Enhance text on VinSolutions CRM pages using AI-powered suggestions",
   "permissions": [
     "storage"
@@ -15,7 +15,7 @@
         "*://*.vinsolutions.com/*",
         "*://*.vinsolutions.app.coxautoinc.com/*"
       ],
-      "js": ["content.js"],
+      "js": ["content.js", "dwight-feedback.js"],
       "css": ["styles/content.css"],
       "run_at": "document_idle"
     }

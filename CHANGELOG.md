@@ -4,6 +4,11 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
+## [3.7.0] - Unreleased
+
+- **Rate Dwight's messages in VinSolutions (off until configured)**: BDAs at a configured store see **Rate Dwight's reply 👍 👎** next to Dwight's own verified texts and outbound emails, in the texting window and Notes & History. A thumbs down offers an optional "What should Dwight have said?". Votes are saved to Dwight's backend for managers to see in its Responses log. Only message ids leave the page, never message text. Needs Dwight's backend to add two routes first; see [docs/dwight-feedback.md](docs/dwight-feedback.md). Enhance and Reply are unchanged
+- Server: new `POST /api/dwight/lookup` and `POST /api/dwight/feedback`, which relay to Dwight with the signed-in person's identity and only for their stores; `GET /api/me` returns `features.dwightFeedback`. New optional settings `DWIGHT_API_URL`, `DWIGHT_API_KEY`, `DWIGHT_FEEDBACK_DEALERS`
+
 ## [3.6.0] - Unreleased
 
 - **Ancira Auth sign-in (off until configured)**: with `SSO_HUB_URL` and `SSO_APP_KEY` set, the extension's and admin page's sign-in form checks the email and password with Ancira Auth (auth.ancira.app), the one password for every Ancira app. Nothing changes in the extension. People sign in with the password they already use here, which then becomes their Ancira password

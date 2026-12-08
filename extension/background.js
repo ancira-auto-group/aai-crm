@@ -162,6 +162,7 @@ async function getStatus() {
     mustChangePassword: !!account?.user?.mustChangePassword,
     user: account?.user || null,
     lastStoreId: lastStoreId ?? null,
+    features: account?.features || {},
     shortcuts
   };
 }
@@ -181,7 +182,32 @@ chrome.commands.onCommand.addListener((command, tab) => {
 });
 
 // The only actions content scripts (running inside CRM pages) may trigger
-const CONTENT_SCRIPT_ACTIONS = new Set(['getStatus', 'openOptions', 'setLastStore', 'sendFeedback', 'sendOutcome', 'translate']);
+const CONTENT_SCRIPT_ACTIONS = new Set(['getStatus', 'openOptions', 'setLastStore', 'sendFeedback', 'sendOutcome', 'translate',
+  'dwightLookup', 'dwightFeedback']);
+
+/* ---------- feedback on Dwight's messages (dwight-feedback.js) ---------- */
+
+// Only identifiers ever leave the page: VinSolutions dealer, customer and message ids, as digit strings
+const DWIGHT_ACTIONS = new Set(['dwightLookup', 'dwightFeedback']);
+const VIN_HOSTS = /(^|\.)vinsolutions\.com$|(^|\.)vinsolutions\.app\.coxautoinc\.com$/i;
+const digitsOrNull = (value) => (typeof value === 'string' && /^\d{1,20}$/.test(value) ? value : null);
+
+/** Dwight requests must come from the content script in the top frame of a VinSolutions page */
+function isVinSolutionsPage(sender) {
+  try {
+    return sender.frameId === 0 && !!sender.tab && VIN_HOSTS.test(new URL(sender.url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+function dwightKeyFrom(request) {
+  const key = { dealerId: digitsOrNull(request.dealerId), customerId: digitsOrNull(request.customerId) };
+  if (!key.dealerId || !key.customerId) {
+    throw new ServerError('Missing dealer or customer');
+  }
+  return key;
+}
 
 const HANDLERS = {
   // What happened to a result (used / discarded / edited) and its thumbs rating; best effort
@@ -212,6 +238,27 @@ const HANDLERS = {
       rooftopId: Number.isInteger(request.rooftopId) ? request.rooftopId : null
     },
     signal: AbortSignal.timeout(30000)
+  }),
+  // Which of these sent messages are Dwight's, with this person's feedback on them
+  dwightLookup: (request) => callServer('/api/dwight/lookup', {
+    method: 'POST',
+    body: {
+      ...dwightKeyFrom(request),
+      items: (Array.isArray(request.items) ? request.items : []).slice(0, 50)
+        .map((item) => ({ channel: item?.channel === 'email' ? 'email' : 'sms', messageId: digitsOrNull(item?.messageId) }))
+        .filter((item) => item.messageId)
+    }
+  }),
+  dwightFeedback: (request) => callServer('/api/dwight/feedback', {
+    method: 'POST',
+    body: {
+      ...dwightKeyFrom(request),
+      responseRef: String(request.responseRef || '').slice(0, 200),
+      channel: request.channel === 'email' ? 'email' : 'sms',
+      messageId: digitsOrNull(request.messageId),
+      vote: request.vote === 'down' ? 'down' : 'up',
+      correctedText: request.vote === 'down' ? String(request.correctedText || '').slice(0, 2000) : null
+    }
   }),
   getStatus: () => getStatus(),
   getAccount: () => getAccount(),
@@ -248,6 +295,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   // Only the extension's own pages may sign in/out or change settings; content scripts can read status
   const fromContentScript = !!sender.tab && !sender.url?.startsWith(chrome.runtime.getURL(''));
   if (fromContentScript && !CONTENT_SCRIPT_ACTIONS.has(request.action)) {
+    sendResponse({ ok: false, error: 'Not allowed' });
+    return false;
+  }
+  if (DWIGHT_ACTIONS.has(request.action) && !isVinSolutionsPage(sender)) {
     sendResponse({ ok: false, error: 'Not allowed' });
     return false;
   }

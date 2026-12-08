@@ -25,6 +25,8 @@ When the customer's message or the AI's suggestion is in Spanish, the window als
 
 Phone numbers, email addresses and Social Security numbers are replaced with placeholders before text leaves the browser. This applies to the conversation texts too.
 
+At stores where it's turned on, Dwight's own texts and emails in VinSolutions show **Rate Dwight's reply 👍 👎**. Click one to rate the message; after a thumbs down you can say what Dwight should have said. Your manager sees it in Dwight. See [docs/dwight-feedback.md](docs/dwight-feedback.md).
+
 Forgot your password? Ask your administrator to reset it.
 
 ## For administrators

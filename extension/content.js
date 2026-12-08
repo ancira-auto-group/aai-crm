@@ -9,7 +9,8 @@ const MIN_SELECTION_LENGTH = 10;
 const SELECTION_DEBOUNCE_MS = 300;
 const BUTTON_OFFSET_PX = 10;
 const FRAME_SCAN_INTERVAL_MS = 1500;
-const OWN_UI_SELECTOR = '.aai-crm-floating-bar, .aai-crm-modal, .aai-crm-toast';
+// .aai-dw-feedback: the Rate Dwight's reply control (dwight-feedback.js), never a place to insert text
+const OWN_UI_SELECTOR = '.aai-crm-floating-bar, .aai-crm-modal, .aai-crm-toast, .aai-dw-feedback';
 const TEXT_INPUT_TYPES = new Set(['text', 'search', 'email', 'url', 'tel', '']);
 
 // VinSolutions' SMS window: one element per text, in date order, with the sender's name, phone, time and status inside
