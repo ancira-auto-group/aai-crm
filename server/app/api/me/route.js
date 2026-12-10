@@ -1,4 +1,5 @@
 import { publicUser, requireUser } from '../../../lib/auth.js';
+import { dwightFeedbackEnabledFor } from '../../../lib/dwight.js';
 import { json, route } from '../../../lib/http.js';
 import { MODELS, modelFor } from '../../../lib/models.js';
 import { userMonthUsage } from '../../../lib/usage.js';
@@ -16,6 +17,8 @@ export const GET = route(async (request) => {
   return json({
     user: publicUser(user),
     model: { id: model, label: MODELS[model].label },
-    usageThisMonth: await userMonthUsage(user.id)
+    usageThisMonth: await userMonthUsage(user.id),
+    // Optional features the extension turns on for this person
+    features: { dwightFeedback: dwightFeedbackEnabledFor(user) }
   });
 });

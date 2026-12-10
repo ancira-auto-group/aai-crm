@@ -343,3 +343,80 @@ test('AI errors are reported in the stream', async () => {
   assert.equal(result.status, 200);
   assert.match(result.error.error, /busy|spending limit/);
 });
+
+// Feedback on Dwight's messages. Needs the server started with DWIGHT_API_URL (test/mock-dwight.mjs),
+// DWIGHT_API_KEY and DWIGHT_FEEDBACK_DEALERS=1001=NIS, as in CI.
+const DWIGHT = process.env.DWIGHT_API_URL;
+const lastDwightRequest = async () => (await fetch(`${DWIGHT}/__last`)).json();
+
+test('Dwight feedback: lookup and votes go through the signed-in person and their store', { skip: !DWIGHT && 'DWIGHT_API_URL not set' }, async () => {
+  await fetch(`${DWIGHT}/__reset`, { method: 'POST' });
+  const bda1 = await createUser(state.admin, { email: 'bda1@example.com', name: 'BDA One', rooftopIds: [state.nis] }, 'Bda-One-Pass-1');
+  const bda2 = await createUser(state.admin, { email: 'bda2@example.com', name: 'BDA Two', rooftopIds: [state.nis] }, 'Bda-Two-Pass-1');
+  const awc = await createUser(state.admin, { email: 'awc@example.com', name: 'AWC Only', rooftopIds: [state.awc] }, 'Awc-Only-Pass-1');
+
+  // Only people at a configured store see the feature
+  assert.equal((await api('/api/me', { token: bda1.token, headers: VERSION })).data.features.dwightFeedback, true);
+  assert.equal((await api('/api/me', { token: awc.token, headers: VERSION })).data.features.dwightFeedback, false);
+
+  const items = [
+    { channel: 'sms', messageId: '900001' }, // verified Dwight text
+    { channel: 'email', messageId: '900002' }, // verified Dwight email
+    { channel: 'sms', messageId: '900003' }, // pending send: not eligible
+    { channel: 'sms', messageId: '123456' }, // written by a person
+    { channel: 'sms', messageId: '900011' } // Dwight's, but another customer's
+  ];
+  const lookup = (token, body) => api('/api/dwight/lookup', { token, body });
+  const base = { dealerId: '1001', customerId: '2002' };
+
+  const found = await lookup(bda1.token, { ...base, items, reviewer: { aaiUserId: bda2.id } });
+  assert.equal(found.status, 200);
+  assert.deepEqual(found.data.matches.map((m) => `${m.channel}:${m.messageId}:${m.responseRef}`).sort(),
+    ['email:900002:resp_email_1', 'sms:900001:resp_sms_1']);
+  assert.ok(found.data.matches.every((m) => m.feedback === null));
+
+  // Dwight gets the reviewer from the session (not the body), the server's key, and identifiers only
+  const sent = await lastDwightRequest();
+  assert.equal(sent.authorization, `Bearer ${process.env.DWIGHT_API_KEY}`);
+  assert.equal(sent.body.reviewer.aaiUserId, bda1.id);
+  assert.equal(sent.body.reviewer.email, 'bda1@example.com');
+  assert.deepEqual(Object.keys(sent.body).sort(), ['customerId', 'dealerId', 'items', 'reviewer', 'source']);
+
+  // No sign-in, another store's dealer, someone else's store, bad input: no call to Dwight
+  await fetch(`${DWIGHT}/__reset`, { method: 'POST' });
+  assert.equal((await lookup(null, { ...base, items })).status, 401);
+  assert.equal((await lookup(bda1.token, { dealerId: '9999', customerId: '2002', items })).status, 403);
+  assert.equal((await lookup(awc.token, { ...base, items })).status, 403);
+  assert.equal((await lookup(bda1.token, { ...base, items: [{ channel: 'fax', messageId: '1' }] })).status, 400);
+  assert.equal((await lookup(bda1.token, { ...base, items: [{ channel: 'sms', messageId: '12a' }] })).status, 400);
+  assert.equal((await lookup(bda1.token, { ...base, items: Array.from({ length: 51 }, (_, i) => ({ channel: 'sms', messageId: String(i + 1) })) })).status, 400);
+  assert.equal(await lastDwightRequest(), null);
+
+  // Votes: thumbs up, then down with a suggestion; one current vote per person
+  const vote = (token, fields) => api('/api/dwight/feedback', {
+    token, body: { responseRef: 'resp_sms_1', ...base, channel: 'sms', messageId: '900001', ...fields }
+  });
+  const up = await vote(bda1.token, { vote: 'up', correctedText: 'ignored with a thumbs up' });
+  assert.equal(up.status, 200);
+  assert.equal(up.data.feedback.vote, 'up');
+  assert.equal(up.data.feedback.correctedText, null);
+  assert.equal((await vote(bda1.token, { vote: 'down' })).data.feedback.vote, 'down');
+  const suggestion = await vote(bda1.token, { vote: 'down', correctedText: '  Thanks! Does 3pm work?  ' });
+  assert.equal(suggestion.data.feedback.correctedText, 'Thanks! Does 3pm work?');
+  assert.equal((await vote(bda2.token, { vote: 'up' })).data.feedback.vote, 'up'); // independent
+
+  const again = await lookup(bda1.token, { ...base, items });
+  const sms = again.data.matches.find((m) => m.messageId === '900001');
+  assert.deepEqual([sms.feedback.vote, sms.feedback.correctedText], ['down', 'Thanks! Does 3pm work?']);
+  const other = (await lookup(bda2.token, { ...base, items })).data.matches.find((m) => m.messageId === '900001');
+  assert.equal(other.feedback.vote, 'up');
+
+  // Mismatched message key, a pending send, bad input, another store
+  assert.equal((await vote(bda1.token, { vote: 'up', customerId: '2003' })).status, 404);
+  assert.equal((await vote(bda1.token, { vote: 'up', responseRef: 'resp_sms_pending', messageId: '900003' })).status, 404);
+  assert.equal((await vote(bda1.token, { vote: 'meh' })).status, 400);
+  assert.equal((await vote(bda1.token, { vote: 'down', correctedText: 'x'.repeat(2001) })).status, 400);
+  assert.equal((await vote(bda1.token, { vote: 'up', responseRef: 'bad ref!' })).status, 400);
+  assert.equal((await vote(awc.token, { vote: 'up' })).status, 403);
+  assert.equal((await vote(null, { vote: 'up' })).status, 401);
+});

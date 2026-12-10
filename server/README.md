@@ -23,6 +23,7 @@ Data lives in Neon Postgres (`db/schema.sql`).
 | `DATABASE_DRIVER` | No | Set to `pg` to use a regular local Postgres instead of Neon's HTTP driver (local development only) |
 | `SSO_HUB_URL` | No | `https://auth.ancira.app`. With `SSO_APP_KEY`, turns on Ancira Auth sign-in (below). |
 | `SSO_APP_KEY` | No | This app's key from Ancira Auth (Apps → AAI CRM → Create app key). Secret. |
+| `DWIGHT_API_URL`, `DWIGHT_API_KEY`, `DWIGHT_FEEDBACK_DEALERS` | No | All three turn on rating Dwight's messages in VinSolutions, e.g. `DWIGHT_FEEDBACK_DEALERS=12345=NIS` (VinSolutions dealer id = rooftop name). `DWIGHT_API_KEY` is secret. See [docs/dwight-feedback.md](../docs/dwight-feedback.md). |
 
 ## Ancira Auth sign-in
 
@@ -78,9 +79,10 @@ Then point a development copy of the extension at `http://localhost:3000` (exten
 
 ```bash
 export DATABASE_URL='postgresql://…/aai_test' DATABASE_DRIVER=pg OPENAI_API_KEY=sk-test \
-  OPENAI_BASE_URL=http://127.0.0.1:4010/v1 MIN_EXTENSION_VERSION=3.0.0
+  OPENAI_BASE_URL=http://127.0.0.1:4010/v1 MIN_EXTENSION_VERSION=3.0.0 \
+  DWIGHT_API_URL=http://127.0.0.1:4011 DWIGHT_API_KEY=test-dwight-key DWIGHT_FEEDBACK_DEALERS=1001=NIS
 npm run build && npm run migrate
-node test/mock-openai.mjs & npx next start -p 3000 &
+node test/mock-openai.mjs & node test/mock-dwight.mjs & npx next start -p 3000 &
 TEST_DATABASE=1 npm test
 ```
 
@@ -97,6 +99,8 @@ All responses are JSON unless noted. Errors look like `{ "error": "message", "co
 | `POST /api/auth/password` | signed in | `{ currentPassword, newPassword }`; signs out other sessions |
 | `GET /api/me` | signed in | User (with `rooftops`), model, and this month's usage |
 | `POST /api/generate` | signed in | `{ mode: 'enhance' \| 'response', text, additionalContext?, rooftopId?, variant?, conversation? }` (`conversation`: recent texts `[{ from: 'customer' \| 'dealership', name?, time?, text }]`, oldest first) → server-sent events: `delta`, `done` or `error` |
+| `POST /api/dwight/lookup` | signed in, at the dealer's store | `{ dealerId, customerId, items: [{ channel: 'sms' \| 'email', messageId }] }` (ids as digit strings, up to 50) → `{ matches: [{ channel, messageId, responseRef, feedback }] }`: which are Dwight's verified sends, with this person's vote. Off unless the `DWIGHT_*` settings are set |
+| `POST /api/dwight/feedback` | signed in, at the dealer's store | `{ responseRef, dealerId, customerId, channel, messageId, vote: 'up' \| 'down', correctedText? }` → `{ feedback: { vote, correctedText, updatedAt } }` |
 | `GET /api/admin/usage?from&to` | admin | Totals plus breakdowns by rooftop, user and day |
 | `GET, POST /api/admin/users` | admin | List, or create `{ email, name, role, rooftopIds, model }` (returns a temporary password) |
 | `PATCH /api/admin/users/:id` | admin | `{ name, role, rooftopIds, model, active, unlock }`; leaving out `rooftopIds` keeps the current rooftops |
