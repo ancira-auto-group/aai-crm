@@ -4,6 +4,10 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
+## [3.7.1] - 2026-12-11
+
+- Fixed the placement of Dwight's rating buttons in the VinSolutions texting window. Each rating now appears directly below its message, even in long conversations.
+
 ## [3.7.0] - 2026-12-11
 
 - **Rate Dwight's messages in VinSolutions (off until configured)**: BDAs at a configured store see **Rate Dwight's reply 👍 👎** next to Dwight's own verified texts and outbound emails, in the texting window and Notes & History. A thumbs down offers an optional "What should Dwight have said?". Votes are saved to Dwight's backend for managers to see in its Responses log. Only message ids leave the page, never message text. Needs Dwight's backend to add two routes first; see [docs/dwight-feedback.md](docs/dwight-feedback.md). Enhance and Reply are unchanged

@@ -599,7 +599,8 @@
       .${ROOT_CLASS}-box { all: initial; display: block; box-sizing: border-box; margin: 2px 0 8px;
         font: 12px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #475569; }
       .${ROOT_CLASS}-box * { box-sizing: border-box; font: inherit; }
-      .${ROOT_CLASS}-box.aai-dw-sms { text-align: right; }
+      /* VinSolutions floats chat bubbles. Clear them so each rating sits below its own message. */
+      .${ROOT_CLASS}-box.aai-dw-sms { clear: both; text-align: right; }
       .${ROOT_CLASS}-box .aai-dw-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
       .${ROOT_CLASS}-box.aai-dw-sms .aai-dw-row { justify-content: flex-end; }
       .${ROOT_CLASS}-box .aai-dw-label { margin-right: 2px; }
