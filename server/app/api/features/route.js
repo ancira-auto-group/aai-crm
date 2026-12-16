@@ -17,7 +17,6 @@ const MAX_EDMUNDS_CHARS = 60000; // The Edmunds trims page as text; a big lineup
 const MAX_PAGE_CHARS = 12000; // The HomeNet vehicle page as text, to find the trim
 const MAX_FEATURES = 12; // The prompt asks for 8, plus Rawr; anything past this is dropped
 const TEMPERATURE = 0.2; // Picking from a list, not writing: keep it consistent
-const CACHE_DAYS = 30; // Edmunds' page for a past model year doesn't change; refresh monthly anyway
 
 // Appended to the admin's prompt so the reply can always be parsed, whatever the prompt says
 const OUTPUT_FORMAT = `# Reply format
@@ -82,7 +81,7 @@ async function cachedFeatures(key) {
   try {
     const [row] = await sql`
       UPDATE feature_cache SET hits = hits + 1
-      WHERE key = ${key} AND created_at > now() - make_interval(days => ${CACHE_DAYS})
+      WHERE key = ${key}
       RETURNING result`;
     return row?.result || null;
   } catch (error) {
@@ -96,7 +95,6 @@ async function rememberFeatures(key, url, result) {
     await sql`
       INSERT INTO feature_cache (key, edmunds_url, result) VALUES (${key}, ${url}, ${JSON.stringify(result)}::jsonb)
       ON CONFLICT (key) DO UPDATE SET result = EXCLUDED.result, created_at = now(), hits = 0`;
-    await sql`DELETE FROM feature_cache WHERE created_at < now() - make_interval(days => ${CACHE_DAYS})`;
   } catch (error) {
     console.error('Could not save to the feature cache (run npm run migrate?)', error.message);
   }
@@ -108,7 +106,8 @@ async function rememberFeatures(key, url, result) {
  *   -> { trim, trimSource, features: [...], note, requestId, cached }
  * Key features of a vehicle on a HomeNet IOL page, from the "features" prompt (the priority list on the
  * Prompts tab) and the Edmunds trims page the extension read. Counted as a request (mode 'features').
- * Answers are remembered for 30 days (see cacheKey); a remembered one is returned at once, with cached: true.
+ * Answers are remembered until someone purges feature_cache (see cacheKey); a remembered one is returned at
+ * once, with cached: true.
  * cacheOnly: only look for a remembered answer, without edmundsText; -> { miss: true } when there is none.
  * The extension asks this first when it already knows the Edmunds URL, to skip reading Edmunds.
  */
