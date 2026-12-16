@@ -175,6 +175,7 @@ ALTER TABLE prompt_versions ADD CONSTRAINT prompt_versions_mode_check CHECK (mod
 
 -- Remembered vehicle-feature answers (3.8.2), so the same year/make/model/trim isn't sent to the AI twice.
 -- key is a hash of the Edmunds URL, the trim and the features prompt (see app/api/features/route.js).
+-- Rows are kept until purged by hand: DELETE FROM feature_cache (everything), or WHERE created_at < ... (old ones).
 CREATE TABLE IF NOT EXISTS feature_cache (
   key          text PRIMARY KEY,
   edmunds_url  text NOT NULL,

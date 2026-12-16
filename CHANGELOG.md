@@ -4,6 +4,10 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
+## [3.8.3] - 2026-12-16
+
+- Remembered vehicle-feature answers are kept with no time limit (3.8.2 dropped them after 30 days). To clear them, delete the rows in `feature_cache`; editing the Vehicle features prompt still starts fresh. Server only: the extension is unchanged apart from its version number
+
 ## [3.8.2] - 2026-12-16
 
 - **Faster vehicle features in HomeNet IOL**
