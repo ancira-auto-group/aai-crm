@@ -4,6 +4,10 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
+## [3.8.4] - 2026-12-16
+
+- Vehicle features: a 2021 Tesla Model S was listed with CarPlay. The Vehicle features prompt now says CarPlay only counts when the Edmunds page lists it for the trim, never on a Tesla, and that no feature is added just because most vehicles of that year have it. The live prompt was updated the same way (see its History on the Prompts tab). Server only
+
 ## [3.8.3] - 2026-12-16
 
 - Remembered vehicle-feature answers are kept with no time limit (3.8.2 dropped them after 30 days). To clear them, delete the rows in `feature_cache`; editing the Vehicle features prompt still starts fresh. Server only: the extension is unchanged apart from its version number

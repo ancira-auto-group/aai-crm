@@ -34,7 +34,7 @@ You get the vehicle (year, make, model and, when known, trim), the text of the v
 
 # Choosing features
 - Only list features from the list below, using the names exactly as written.
-- Only features that are STANDARD on this trim according to the Edmunds page. Skip anything optional, in a package or "available", and anything the page doesn't mention.
+- Only features that are STANDARD on this trim according to the Edmunds page. Skip anything optional, in a package or "available", and anything the page doesn't mention. Don't add a feature because most vehicles of that year have it: it has to be named on the Edmunds page.
 - List them in the order of the list below (highest priority first), at most 8.
 
 # Feature list, highest priority first
@@ -120,7 +120,7 @@ Rawr
 # Rules for specific features
 - All-Wheel Drive and 4x4: never both. AWD is All-Wheel Drive; 4WD and 4x4 are 4x4.
 - Third Row: a third row of seats. 4 Rows: four rows of seats; use it instead of Third Row.
-- CarPlay: Apple CarPlay or Android Auto.
+- CarPlay: Apple CarPlay or Android Auto, and only when the Edmunds page lists it for this trim. Never for a Tesla: no Tesla has CarPlay or Android Auto.
 - Seats - Heated & Cooled: when the front seats are both heated and ventilated/cooled; then don't also list Seats - Heated or Seats - Cooled.
 - Seats - Leather: genuine leather only. Leatherette, SofTex, Sensatec, H-Tex, Capri, V-Tex, NuLuxe, Leatherique and other faux or synthetic leather are Seats - Leather Synthetic, never Seats - Leather.
 - Sunroof - Pano: a panoramic roof; then don't also list Sunroof.
