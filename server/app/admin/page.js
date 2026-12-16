@@ -270,6 +270,7 @@ function UsageTab() {
                 { label: 'Requests', value: (r) => r.requests },
                 { label: 'Enhance', value: (r) => r.enhance },
                 { label: 'Reply', value: (r) => r.response },
+                { label: 'Features', value: (r) => r.features },
                 { label: 'Active users', value: (r) => r.active_users },
                 { label: 'Used', value: (r) => r.used },
                 { label: 'Discarded', value: (r) => r.discarded },
@@ -282,14 +283,14 @@ function UsageTab() {
             <p className="muted" style={{ marginTop: 0 }}>Click a rooftop to filter the user table.</p>
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Rooftop</th><th className="num">Requests</th><th className="num hide-sm">Enhance</th><th className="num hide-sm">Reply</th><th className="num">Users</th><th className="num">Used</th><th className="num hide-sm">👍 / 👎</th><th className="num hide-sm">Tokens</th><th className="num">Est. cost</th></tr></thead>
+                <thead><tr><th>Rooftop</th><th className="num">Requests</th><th className="num hide-sm">Enhance</th><th className="num hide-sm">Reply</th><th className="num hide-sm">Features</th><th className="num">Users</th><th className="num">Used</th><th className="num hide-sm">👍 / 👎</th><th className="num hide-sm">Tokens</th><th className="num">Est. cost</th></tr></thead>
                 <tbody>
-                  {report.byRooftop.length === 0 && <tr><td colSpan={9} className="muted">No usage in this period</td></tr>}
+                  {report.byRooftop.length === 0 && <tr><td colSpan={10} className="muted">No usage in this period</td></tr>}
                   {report.byRooftop.map((r) => (
                     <tr key={r.rooftop_id ?? 'none'} className={`clickable ${rooftopFilter === r.rooftop ? 'selected' : ''}`}
                       onClick={() => setRooftopFilter(rooftopFilter === r.rooftop ? null : r.rooftop)}>
                       <td>{r.rooftop}</td><td className="num">{count(r.requests)}</td><td className="num hide-sm">{count(r.enhance)}</td>
-                      <td className="num hide-sm">{count(r.response)}</td><td className="num">{count(r.active_users)}</td>
+                      <td className="num hide-sm">{count(r.response)}</td><td className="num hide-sm">{count(r.features)}</td><td className="num">{count(r.active_users)}</td>
                       <td className="num">{usedRate(r.used, r.discarded)}</td><td className="num hide-sm">{thumbs(r.thumbs_up, r.thumbs_down)}</td>
                       
                       <td className="num hide-sm">{count(r.tokens)}</td><td className="num">{money(r.cost_usd)}</td>
@@ -311,6 +312,7 @@ function UsageTab() {
                 { label: 'Requests', value: (u) => u.requests },
                 { label: 'Enhance', value: (u) => u.enhance },
                 { label: 'Reply', value: (u) => u.response },
+                { label: 'Features', value: (u) => u.features },
                 { label: 'Tokens', value: (u) => u.tokens },
                 { label: 'Estimated cost (USD)', value: (u) => u.cost_usd.toFixed(4) },
                 { label: 'Last used', value: (u) => u.last_used }
@@ -318,14 +320,14 @@ function UsageTab() {
             </div>
             <div className="table-wrap">
               <table>
-                <thead><tr><th>User</th><th>Rooftops</th><th className="num">Requests</th><th className="num hide-sm">Enhance</th><th className="num hide-sm">Reply</th><th className="num">Used</th><th className="num hide-sm">👍 / 👎</th><th className="num">Est. cost</th><th className="hide-sm">Last used</th></tr></thead>
+                <thead><tr><th>User</th><th>Rooftops</th><th className="num">Requests</th><th className="num hide-sm">Enhance</th><th className="num hide-sm">Reply</th><th className="num hide-sm">Features</th><th className="num">Used</th><th className="num hide-sm">👍 / 👎</th><th className="num">Est. cost</th><th className="hide-sm">Last used</th></tr></thead>
                 <tbody>
-                  {users.length === 0 && <tr><td colSpan={9} className="muted">No usage in this period</td></tr>}
+                  {users.length === 0 && <tr><td colSpan={10} className="muted">No usage in this period</td></tr>}
                   {users.map((u) => (
                     <tr key={u.user_id ?? 'deleted'}>
                       <td>{u.name || u.email}{u.name && <div className="muted" style={{ fontSize: 12 }}>{u.email}</div>}</td>
                       <td>{rooftopList(u.rooftops)}</td><td className="num">{count(u.requests)}</td><td className="num hide-sm">{count(u.enhance)}</td>
-                      <td className="num hide-sm">{count(u.response)}</td>
+                      <td className="num hide-sm">{count(u.response)}</td><td className="num hide-sm">{count(u.features)}</td>
                       <td className="num">{usedRate(u.used, u.discarded)}</td><td className="num hide-sm">{thumbs(u.thumbs_up, u.thumbs_down)}</td>
                       <td className="num">{money(u.cost_usd)}</td>
                       <td className="hide-sm">{when(u.last_used)}</td>
@@ -760,7 +762,12 @@ function RooftopsTab() {
 
 const PROMPT_INFO = {
   enhance: { title: 'Enhance prompt', help: 'Used when someone selects their own text and clicks Enhance.' },
-  response: { title: 'Reply prompt', help: 'Used when someone selects a customer message and clicks Reply.' }
+  response: { title: 'Reply prompt', help: 'Used when someone selects a customer message and clicks Reply.' },
+  features: {
+    title: 'Vehicle features prompt (HomeNet)',
+    help: 'Used when someone selects a year, make and model on a HomeNet IOL vehicle page and clicks Features. ' +
+      'It holds the feature list in priority order and the rules for picking from it.'
+  }
 };
 
 function PromptEditor({ prompt, onSaved }) {

@@ -1,5 +1,5 @@
 // Stand-in for the OpenAI Chat Completions streaming API, for tests.
-// Replies "Mock reply from <model>." and remembers the last request (GET /__last).
+// Replies "Mock reply from <model>." (or a fixed JSON answer when asked for JSON) and remembers the last request (GET /__last).
 // Messages containing FAIL429 get a 429 error.
 import http from 'node:http';
 
@@ -21,7 +21,11 @@ http.createServer((req, res) => {
       return res.end(JSON.stringify({ error: { message: 'Rate limit' } }));
     }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    for (const word of `Mock reply from ${last.model}.`.split(' ')) {
+    // JSON mode (vehicle features): a fixed answer, with a duplicate to check clean-up
+    const reply = last.response_format?.type === 'json_object'
+      ? '{"trim": "LE", "trimSource": "page", "features": ["CarPlay", "Adaptive Cruise", "carplay", "Backup Camera"], "note": ""}'
+      : `Mock reply from ${last.model}.`;
+    for (const word of reply.split(' ')) {
       res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: `${word} ` } }] })}\n\n`);
       await new Promise((r) => setTimeout(r, 5));
     }

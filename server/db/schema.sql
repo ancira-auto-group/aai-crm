@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS usage_events (
   id             bigserial PRIMARY KEY,
   user_id        integer REFERENCES users(id) ON DELETE SET NULL,
   rooftop_id     integer REFERENCES rooftops(id) ON DELETE SET NULL,
-  mode           text NOT NULL,                        -- 'enhance' | 'response' | 'translate' (English preview)
+  mode           text NOT NULL,                        -- 'enhance' | 'response' | 'translate' (English preview) | 'features' (HomeNet)
   model          text NOT NULL,
   input_tokens   integer NOT NULL DEFAULT 0,
   output_tokens  integer NOT NULL DEFAULT 0,
@@ -165,3 +165,10 @@ CREATE TABLE IF NOT EXISTS result_outcomes (
 -- Ancira Auth last confirmed the person's access. Unused until SSO_HUB_URL and SSO_APP_KEY are set.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS hub_id uuid UNIQUE;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS hub_checked_at timestamptz;
+
+-- HomeNet IOL vehicle features (3.8.0): a third prompt, the feature list in priority order.
+-- Dropped and re-added so this stays safe to re-run.
+ALTER TABLE prompts DROP CONSTRAINT IF EXISTS prompts_mode_check;
+ALTER TABLE prompts ADD CONSTRAINT prompts_mode_check CHECK (mode IN ('enhance', 'response', 'features'));
+ALTER TABLE prompt_versions DROP CONSTRAINT IF EXISTS prompt_versions_mode_check;
+ALTER TABLE prompt_versions ADD CONSTRAINT prompt_versions_mode_check CHECK (mode IN ('enhance', 'response', 'features'));

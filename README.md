@@ -1,6 +1,6 @@
 # AAI for CRM
 
-A Chrome extension that improves and drafts messages on **VinSolutions CRM** pages with AI. Select text, click **Enhance** or **Reply**, and get a suggestion that you can tweak, regenerate and insert back into the CRM.
+A Chrome extension that improves and drafts messages on **VinSolutions CRM** pages with AI. Select text, click **Enhance** or **Reply**, and get a suggestion that you can tweak, regenerate and insert back into the CRM. In **HomeNet IOL**, it looks up a vehicle's key features on Edmunds.
 
 Users sign in with an account their administrator creates. The OpenAI key, AI instructions (prompts) and usage tracking all live on a small server, so admins can see usage by **rooftop** and by **user**.
 
@@ -27,6 +27,16 @@ Phone numbers, email addresses and Social Security numbers are replaced with pla
 
 At stores where it's turned on, Dwight's own texts and emails in VinSolutions show **Rate Dwight's reply 👍 👎**. Click one to rate the message; after a thumbs down you can say what Dwight should have said. Your manager sees it in Dwight. See [docs/dwight-feedback.md](docs/dwight-feedback.md).
 
+### Vehicle features in HomeNet IOL
+
+On a vehicle page in HomeNet IOL (homenetiol.com), select the vehicle's year, make and model, for example `2021 Chevrolet Silverado 1500 LT`, and click **Features** (or press **Alt+Shift+F**). A panel in the top right shows:
+
+- the link to the **Edmunds trims page** for that year, make and model
+- the **trim** it used: the one you selected, or the one it read from the page if you selected only the year, make and model
+- up to 8 **features that are standard on that trim**, in your dealership's priority order, with **Copy list**
+
+Use the list to pick the Vehicle Badge overlay. It covers what Edmunds lists as standard on the trim; options and packages added to a particular vehicle aren't included, so check the vehicle for those. If the trim can't be identified, the panel says so and lists only what every trim has.
+
 Forgot your password? Ask your administrator to reset it.
 
 ## For administrators
@@ -38,7 +48,7 @@ Open the admin page at [aai-crm.ancira.app/admin](https://aai-crm.ancira.app/adm
 | **Usage** | Requests, active users, tokens and estimated cost for any date range, broken down by rooftop and by user. Click a rooftop to filter the users. Export either table to CSV. |
 | **Users** | Add users (they get a temporary password to change on first sign-in), assign each to one or more rooftops and an AI model, reset passwords, unlock accounts after too many failed sign-ins, disable or re-enable access. |
 | **Rooftops** | Add, edit, disable or re-enable rooftops, with each store's full name, address, phone and hours. The AI uses these for the sender's store. Disabling one blocks users who have no other active rooftop. |
-| **Prompts** | Edit the instructions the AI follows for Enhance and Reply. Changes apply to everyone within about a minute; **History** lists every saved version, with one-click restore. The server adds a line naming the sender's rooftop(s), so a store directory in the prompt keyed by rooftop name (e.g. `AWC: Ancira-Winton Chevrolet, 6111 Bandera Rd…`) lets the AI use the right address and phone. See [docs/writing-prompts.md](docs/writing-prompts.md). |
+| **Prompts** | Edit the instructions the AI follows for Enhance and Reply, and the **Vehicle features** prompt: the feature list in priority order for HomeNet IOL, with the rules for picking from it. Changes apply to everyone within about a minute; **History** lists every saved version, with one-click restore. The server adds a line naming the sender's rooftop(s), so a store directory in the prompt keyed by rooftop name (e.g. `AWC: Ancira-Winton Chevrolet, 6111 Bandera Rd…`) lets the AI use the right address and phone. See [docs/writing-prompts.md](docs/writing-prompts.md). |
 | **Feedback** | Developers only (admins with **Developer** ticked on the Users tab). Notes people send with the feedback button in the Enhance/Reply window, with who, when, store, and optionally the message and AI suggestion. Mark items read or resolved. |
 
 People at several rooftops get a **Current store** dropdown in the extension popup and settings page (also shown in the Enhance/Reply window). It starts on their first store (alphabetical) and remembers their choice. The AI uses that store's details, and each request counts fully toward it.
@@ -59,6 +69,7 @@ A typical message costs well under a cent even on Sol. English previews of Spani
 
 - **Server**: setup, deployment, environment variables and local development are in [server/README.md](server/README.md).
 - **Extension**: edit files in `extension/`, then click the reload icon on `chrome://extensions` and refresh the CRM tab. To use a local or test server, open the extension settings → **Advanced** → **Server URL**. The production URL is `AAI_DEFAULT_SERVER_URL` in `extension/config.js`.
+- **HomeNet features**: `extension/homenet-features.js` (the button and panel, homenetiol.com only), `extension/vehicle.js` (reading "2021 Chevrolet Silverado 1500 LT" and building Edmunds URLs) and the Edmunds lookup in `extension/background.js`.
 - **Debugging**: the content script logs to the page's console; the background worker has an **Inspect views: service worker** link on `chrome://extensions`.
 
 ### Versioning

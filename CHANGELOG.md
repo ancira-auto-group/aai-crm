@@ -4,6 +4,14 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
+## [3.8.0] - 2026-12-16
+
+- **Vehicle features in HomeNet IOL**: on a homenetiol.com vehicle page, select the year, make and model (and the trim, if it's there), then click **Features** or press Alt+Shift+F. A panel shows the link to the Edmunds trims page and up to 8 features that are standard on the vehicle's trim, in priority order, for picking a Vehicle Badge overlay. Multi-word models (Silverado 1500, Atlas Cross Sport) are found by checking Edmunds. If the trim isn't in the selection, it's read from the page. Options and packages added to a particular vehicle aren't included: Edmunds lists what's standard on the trim
+- **Vehicle features prompt** on the admin Prompts tab: the feature list in priority order and the rules for picking from it (Gas Saver, Hot, Rawr...). Edit it like the Enhance and Reply prompts, with history and restore
+- Usage tab: feature lookups count as requests, with a **Features** column per rooftop and per user
+- The extension now asks for access to homenetiol.com and edmunds.com, so Chrome may ask people to accept the new permissions after the update. If Edmunds refuses the extension's request, it reads the page in a background tab that closes by itself
+- Server: new `POST /api/features`; the `prompts` and `prompt_versions` tables accept the `features` prompt (run `npm run migrate`)
+
 ## [3.7.1] - 2026-12-11
 
 - Fixed the placement of Dwight's rating buttons in the VinSolutions texting window. Each rating now appears directly below its message, even in long conversations.

@@ -3,7 +3,7 @@
 Next.js app that provides:
 
 - **Accounts**: email/password sign-in for the extension (bearer tokens) and the admin page (httpOnly cookie)
-- **OpenAI relay**: `POST /api/generate` streams results using the one server-side OpenAI key, with each user's assigned model
+- **OpenAI relay**: `POST /api/generate` streams results using the one server-side OpenAI key, with each user's assigned model; `POST /api/features` picks a vehicle's key features for HomeNet IOL
 - **Usage tracking**: one `usage_events` row per request, tagged with the user and counted toward one rooftop (`usage_event_rooftops`): the store a multi-store user picked, otherwise their first active rooftop alphabetically
 - **Admin page** at `/admin`: usage reports, users, rooftops, prompts
 
@@ -99,6 +99,7 @@ All responses are JSON unless noted. Errors look like `{ "error": "message", "co
 | `POST /api/auth/password` | signed in | `{ currentPassword, newPassword }`; signs out other sessions |
 | `GET /api/me` | signed in | User (with `rooftops`), model, and this month's usage |
 | `POST /api/generate` | signed in | `{ mode: 'enhance' \| 'response', text, additionalContext?, rooftopId?, variant?, conversation? }` (`conversation`: recent texts `[{ from: 'customer' \| 'dealership', name?, time?, text }]`, oldest first) → server-sent events: `delta`, `done` or `error` |
+| `POST /api/features` | signed in | `{ vehicle: { year, make, model, trim? }, selection, pageText?, edmundsUrl, edmundsText, rooftopId? }` → `{ trim, trimSource: 'selection' \| 'page' \| 'unknown', features: [...], note, requestId }`. Key features of a HomeNet IOL vehicle, picked with the `features` prompt from the Edmunds trims page the extension read. Counted as a request (mode `features`) |
 | `POST /api/dwight/lookup` | signed in, at the dealer's store | `{ dealerId, customerId, items: [{ channel: 'sms' \| 'email', messageId }] }` (ids as digit strings, up to 50) → `{ matches: [{ channel, messageId, responseRef, feedback }] }`: which are Dwight's verified sends, with this person's vote. Off unless the `DWIGHT_*` settings are set |
 | `POST /api/dwight/feedback` | signed in, at the dealer's store | `{ responseRef, dealerId, customerId, channel, messageId, vote: 'up' \| 'down', correctedText? }` → `{ feedback: { vote, correctedText, updatedAt } }` |
 | `GET /api/admin/usage?from&to` | admin | Totals plus breakdowns by rooftop, user and day |
