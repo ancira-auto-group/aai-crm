@@ -221,6 +221,8 @@ const HOMENET_ACTIONS = new Set(['edmundsTrims', 'vehicleFeatures']);
 const HOMENET_HOSTS = /(^|\.)homenetiol\.com$/i;
 const EDMUNDS_TIMEOUT_MS = 15000;
 const EDMUNDS_TAB_TIMEOUT_MS = 25000;
+const EDMUNDS_TAB_READ_MS = 12000; // How long to keep reading a tab that hasn't shown the page yet
+const EDMUNDS_TAB_POLL_MS = 700;
 const EDMUNDS_MIN_TEXT_CHARS = 1500; // Less than this isn't a trims page (an error or "checking your browser" page)
 const EDMUNDS_MAX_TEXT_CHARS = 60000; // Same limit as the server
 
@@ -287,35 +289,76 @@ function waitForTabLoad(tabId, timeoutMs) {
 }
 
 /**
- * Fallback when Edmunds refuses the plain request: open the page in a background tab, read what it shows,
- * and close the tab again. Same { status, url, text } as fetchEdmundsPage.
+ * Fallback when Edmunds refuses the plain request: read the page from a tab. One the person already has
+ * open on that page is used as it is; otherwise a background tab is opened, read and closed again. Same { status, url, text } as fetchEdmundsPage.
  */
 async function readEdmundsInTab(url) {
   let tab = null;
+  let own = false; // Only a tab opened here is closed again
   try {
-    tab = await chrome.tabs.create({ url, active: false });
-    await waitForTabLoad(tab.id, EDMUNDS_TAB_TIMEOUT_MS);
-    await new Promise((resolve) => setTimeout(resolve, 800)); // Let the page finish drawing its lists
-    const [{ result }] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: () => ({
-        status: performance.getEntriesByType('navigation')[0]?.responseStatus || 200,
-        url: location.href,
-        text: (document.querySelector('main') || document.body).innerText
-      })
-    });
-    if (result.status === 404 || result.status === 410) {
-      return { status: 404, url: result.url, text: '' };
+    // A tab the person already has on this page (they were asked to open it) is the surest read
+    tab = (await chrome.tabs.query({ url: `${url}*` }).catch(() => []))[0] || null;
+    if (!tab) {
+      tab = await chrome.tabs.create({ url, active: false });
+      own = true;
     }
-    if (result.status >= 400) {
+    await waitForTabLoad(tab.id, EDMUNDS_TAB_TIMEOUT_MS).catch(() => {}); // A slow page may still be readable
+    // The page fills in its lists after it loads, and a browser check reloads into the real page: keep
+    // reading until there's a page worth of text, or time runs out
+    const deadline = Date.now() + EDMUNDS_TAB_READ_MS;
+    let read = null;
+    for (;;) {
+      await new Promise((resolve) => setTimeout(resolve, EDMUNDS_TAB_POLL_MS));
+      try {
+        const [{ result }] = await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          func: () => {
+            const main = document.querySelector('main')?.innerText || '';
+            const body = document.body?.innerText || '';
+            return {
+              status: performance.getEntriesByType('navigation')[0]?.responseStatus || 200,
+              url: location.href,
+              text: main.length >= 1500 ? main : body,
+              // What the page holds even if it isn't drawn (a tab in the background may not be)
+              html: document.documentElement.outerHTML.slice(0, 3000000)
+            };
+          }
+        });
+        read = result;
+      } catch {
+        // The tab is between pages; try again
+      }
+      if (read) {
+        read.text = String(read.text || '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+        if (read.text.length < EDMUNDS_MIN_TEXT_CHARS) {
+          const fromHtml = aaiHtmlToText(read.html || '');
+          if (fromHtml.length > read.text.length) {
+            read.text = fromHtml;
+          }
+        }
+        if (read.status === 404 || read.status === 410 || read.text.length >= EDMUNDS_MIN_TEXT_CHARS) {
+          break;
+        }
+      }
+      if (Date.now() > deadline) {
+        break;
+      }
+    }
+    if (!read) {
       return { status: 0, url, text: '' };
     }
-    return { status: 200, url: result.url, text: String(result.text || '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim() };
+    if (read.status === 404 || read.status === 410) {
+      return { status: 404, url: read.url, text: '' };
+    }
+    if (read.status >= 400 && read.text.length < EDMUNDS_MIN_TEXT_CHARS) {
+      return { status: 0, url, text: '' };
+    }
+    return { status: 200, url: read.url, text: read.text };
   } catch (error) {
     console.warn('AAI CRM Extension: Could not read Edmunds in a tab', error);
     return { status: 0, url, text: '' };
   } finally {
-    if (tab?.id) {
+    if (own && tab?.id) {
       chrome.tabs.remove(tab.id).catch(() => {});
     }
   }

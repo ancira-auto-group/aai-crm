@@ -4,6 +4,11 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
+## [3.9.2] - 2026-12-16
+
+- Vehicle features: "Edmunds didn't let the extension read its page" although the link opened fine. When Edmunds refuses the extension's direct request, the page is read from a tab, and that read gave up too early. It now waits up to 12 seconds for the page to fill in (or for a browser check to pass), and reads the page's content even when a background tab hasn't drawn it
+- If you already have the Edmunds trims page open in a tab, the extension reads that tab and leaves it open. So when the panel asks you to open the link yourself, selecting the vehicle again afterwards works
+
 ## [3.9.1] - 2026-12-16
 
 - Vehicle features: "Edmunds has no trims page" for vehicles that have one (a 2027 Ram 1500). When Edmunds answers the extension with a nearly empty page, such as a browser check, that's now treated as Edmunds refusing: the page is read in a background tab instead, and if that fails too the panel says Edmunds didn't let it read the page, with the link
