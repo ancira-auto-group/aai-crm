@@ -1,7 +1,7 @@
 /**
  * Vehicle features for HomeNet IOL (homenetiol.com only).
- * Select a vehicle's year, make and model (and trim, if it's there) on a vehicle page and click Features:
- * a panel shows the link to the Edmunds trims page and the vehicle's key features, picked by the AI from that
+ * Select a vehicle's year, make and model (and trim, if it's there) on a vehicle page:
+ * a panel opens by itself and shows the link to the Edmunds trims page and the vehicle's key features, picked by the AI from that
  * page using the admins' priority list (the "Vehicle features" prompt on the admin page).
  * Vehicle text helpers (aaiParseVehicle...) come from vehicle.js, loaded just before this file.
  */
@@ -12,21 +12,15 @@
   const MAX_SELECTION_CHARS = 120; // A year, make, model and trim; longer selections are something else
   const NEARBY_TEXT_CHARS = 6000; // Text around the selection sent to find the trim
   const FIELD_TEXT_CHARS = 5000; // The page's filled-in form fields (Trim: LE ...) sent for the same reason
-  const OWN_UI_SELECTOR = '.aai-hn-button, .aai-hn-panel';
+  const OWN_UI_SELECTOR = '.aai-hn-panel';
+  const MAX_REMEMBERED = 50; // Results kept for this page, so selecting a vehicle again doesn't ask twice
   const SKIPPED_INPUT_TYPES = new Set(['hidden', 'password', 'file', 'button', 'submit', 'reset', 'image']);
 
-  const FEATURES_ICON_SVG = `
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M5 13l1.5-4.5A2 2 0 0 1 8.4 7h7.2a2 2 0 0 1 1.9 1.5L19 13"/>
-      <rect x="3" y="13" width="18" height="5" rx="1.5"/>
-      <circle cx="7.5" cy="18" r="1.5"/><circle cx="16.5" cy="18" r="1.5"/>
-    </svg>`;
-
   let selectionTimeout = null;
-  let button = null;
   let panel = null;
+  let shownText = ''; // The selection the open panel is for
+  const remembered = new Map(); // selection text -> { edmunds, result }
   let runId = 0; // Results from an earlier lookup are ignored once a new one starts or the panel closes
-  let shortcut = '';
   const watchedDocs = new WeakSet();
 
   /* ---------- talking to the background worker ---------- */
@@ -57,8 +51,9 @@
       return;
     }
     watchedDocs.add(doc);
+    // When a selection is finished (mouse released, or Shift+arrows let go), not while it's being dragged
     doc.addEventListener('mouseup', onMouseUp);
-    doc.addEventListener('selectionchange', scheduleCheck);
+    doc.addEventListener('keyup', onKeyUp);
   }
 
   /** The page plus its same-origin iframes */
@@ -85,6 +80,12 @@
       return;
     }
     scheduleCheck();
+  }
+
+  function onKeyUp(event) {
+    if (event.key === 'Shift' || event.shiftKey) {
+      scheduleCheck();
+    }
   }
 
   function scheduleCheck() {
@@ -141,47 +142,13 @@
     return null;
   }
 
+  /** Open the panel by itself when the selection reads as a vehicle, once per selection */
   function checkSelection() {
     const active = getActiveSelection();
-    if (!active || active.text.length > MAX_SELECTION_CHARS || !aaiParseVehicle(active.text)) {
-      removeButton();
+    if (!active || active.text.length > MAX_SELECTION_CHARS || active.text === shownText || !aaiParseVehicle(active.text)) {
       return;
     }
-    showButton(active);
-  }
-
-  function showButton(active) {
-    removeButton();
-    button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'aai-hn-button';
-    button.innerHTML = FEATURES_ICON_SVG;
-    const label = document.createElement('span');
-    label.textContent = 'Features';
-    button.appendChild(label);
-    button.title = `Key features for the selected vehicle, from Edmunds${shortcut ? ` (${shortcut})` : ''}`;
-    button.setAttribute('aria-label', button.title);
-    // Keep the page's selection when the button is pressed
-    button.addEventListener('mousedown', (event) => event.preventDefault());
-    button.addEventListener('click', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      start();
-    });
-    document.body.appendChild(button);
-
-    let top = active.rect.top - button.offsetHeight - 6;
-    if (top < 10) {
-      top = active.rect.bottom + 10;
-    }
-    const left = Math.max(10, Math.min(active.rect.left, window.innerWidth - button.offsetWidth - 10));
-    button.style.top = `${top}px`;
-    button.style.left = `${left}px`;
-  }
-
-  function removeButton() {
-    button?.remove();
-    button = null;
+    start();
   }
 
   /* ---------- what the page says about the vehicle ---------- */
@@ -256,6 +223,7 @@
 
   function closePanel() {
     runId++;
+    shownText = '';
     panel?.remove();
     panel = null;
   }
@@ -379,11 +347,19 @@
       showError(body, 'Select the vehicle\'s year, make and model first, for example "2019 Toyota Corolla LE".');
       return;
     }
-    removeButton();
     const pageText = pageTextNear(active);
     const body = openPanel(`${vehicle.year} ${vehicle.make} ${vehicle.words.join(' ')}`);
+    shownText = active.text;
     const id = runId;
     const stale = () => id !== runId;
+
+    const known = remembered.get(active.text);
+    if (known) {
+      setTitle(`${vehicle.year} ${vehicle.make} ${known.edmunds.model}`);
+      body.appendChild(linkBlock(known.edmunds.url));
+      showFeatures(body, known.result);
+      return;
+    }
 
     try {
       const status = await send({ action: 'getStatus' });
@@ -432,6 +408,10 @@
         return;
       }
       showFeatures(body, result);
+      remembered.set(active.text, { edmunds: { model: edmunds.model, url: edmunds.url }, result });
+      if (remembered.size > MAX_REMEMBERED) {
+        remembered.delete(remembered.keys().next().value);
+      }
     } catch (error) {
       if (stale()) {
         return;
@@ -460,6 +440,5 @@
     }
   });
 
-  send({ action: 'getStatus' }).then((status) => { shortcut = status.shortcuts?.features || ''; }).catch(() => {});
   console.log('AAI CRM Extension: HomeNet vehicle features ready');
 })();
