@@ -352,6 +352,24 @@ test('vehicle features: picked from the Edmunds page with the features prompt, c
   });
   assert.deepEqual(variants.map((r) => [r.variant, r.n]), [['ai', 2], ['cached', 3]]);
 
+  // A new vehicle's installed options: sent to the AI, which may count them; remembered per set of options
+  const equipped = { ...body, installedOptions: ['AHC: TRAILER TOW GROUP -inc: Class IV Hitch', ' RC3: 9 AMPLIFIED SPEAKERS ', 'rc3: 9 amplified speakers', 7] };
+  const optioned = await api('/api/features', { token: state.multi.token, body: equipped, headers: VERSION });
+  assert.equal(optioned.status, 200, JSON.stringify(optioned.data));
+  assert.equal(optioned.data.cached, false);
+  assert.deepEqual(optioned.data.features, ['Tow Package', 'CarPlay']);
+  assert.deepEqual(optioned.data.installed, ['Tow Package']);
+  const optionedAi = await lastAiRequest();
+  assert.match(optionedAi.messages[0].content, /# Installed options and packages/);
+  assert.match(optionedAi.messages[1].content, /# Installed options and packages \(on this exact vehicle\)\n- AHC: TRAILER TOW GROUP -inc: Class IV Hitch\n- RC3: 9 AMPLIFIED SPEAKERS\n\n/);
+  await waitFor(async () => (await sql`SELECT count(*)::int AS n FROM feature_cache`)[0].n === 3);
+  const sameOptions = { ...equipped, installedOptions: [...equipped.installedOptions].reverse() };
+  assert.equal((await api('/api/features', { token: state.multi.token, body: sameOptions, headers: VERSION })).data.cached, true);
+  const otherOptions = await api('/api/features', { token: state.multi.token, body: { ...withoutEdmunds, installedOptions: ['GWA: SUNROOF'], cacheOnly: true }, headers: VERSION });
+  assert.deepEqual(otherOptions.data, { miss: true });
+  // Without options the answer is still the standard-only one, and says so
+  assert.deepEqual((await api('/api/features', { token: state.multi.token, body, headers: VERSION })).data.installed, []);
+
   // The list is a prompt admins can edit
   const prompts = (await api('/api/admin/prompts', { token: state.admin })).data.prompts;
   assert.ok(prompts.find((p) => p.mode === 'features').content.includes('Rawr'));

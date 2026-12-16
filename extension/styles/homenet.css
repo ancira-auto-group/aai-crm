@@ -204,3 +204,24 @@
 .aai-hn-primary:hover {
   background: #92400e;
 }
+
+/* A feature that comes from an installed option or package, not the trim */
+.aai-hn-tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #075985;
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+
+/* How to include a new vehicle's installed options */
+.aai-hn-hint {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1e3a8a;
+  font-size: 12px;
+}

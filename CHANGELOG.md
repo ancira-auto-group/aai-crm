@@ -4,6 +4,15 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
+## [3.9.0] - 2026-12-16
+
+- **Vehicle features: a new vehicle's options and packages count**
+  - On a new vehicle in HomeNet IOL, the extension reads the options and packages checked on **Equipment > Installed Options** and sends them with the lookup. The AI translates their names to the feature list ("Bed Utility Group -inc: Spray In Bedliner" is a bedliner) and counts what they provide as well as what is standard on the trim
+  - The list stays one list in priority order. A feature that comes from an option is marked **option**
+  - HomeNet only loads that tab once it's opened. Select the vehicle anywhere on its page: the standard features show at once, and the list updates by itself when Installed Options is opened
+  - Used vehicles are unchanged: standard features of the trim only
+  - Answers are remembered per set of installed options; the rules for options are added by the server, so the Vehicle features prompt needs no edit
+
 ## [3.8.4] - 2026-12-16
 
 - Vehicle features: a 2021 Tesla Model S was listed with CarPlay. The Vehicle features prompt now says CarPlay only counts when the Edmunds page lists it for the trim, never on a Tesla, and that no feature is added just because most vehicles of that year have it. The live prompt was updated the same way (see its History on the Prompts tab). Server only
