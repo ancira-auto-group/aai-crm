@@ -546,11 +546,14 @@
 
       if (!edmunds.found) {
         showError(body, edmunds.blocked
-          ? 'Edmunds didn\'t let the extension read its page. Open it yourself:'
+          ? 'Edmunds didn\'t let the extension read its page (it may be checking your browser). Open it yourself, then select the vehicle again:'
           : `Edmunds has no trims page for a ${vehicle.year} ${vehicle.make} ${vehicle.words.join(' ')}. Check the model name, or look it up:`);
         if (edmunds.blocked && edmunds.triedUrl) {
           body.appendChild(edmundsLink(edmunds.triedUrl));
         } else {
+          if (edmunds.triedUrl) {
+            body.appendChild(edmundsLink(edmunds.triedUrl));
+          }
           body.appendChild(edmundsLink(edmunds.makeUrl, `All ${vehicle.make} models on Edmunds`));
         }
         return;
