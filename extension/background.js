@@ -321,10 +321,65 @@ async function readEdmundsInTab(url) {
   }
 }
 
+/* Which model names Edmunds has, learned from earlier lookups: { "2021|chevrolet|silverado-1500": time, ... },
+   the time it was checked, negative when Edmunds had no such model. Forgotten after 30 days, in case a check
+   was wrong. With it, a vehicle seen before needs one Edmunds request, or none when the server remembers
+   the answer. */
+const EDMUNDS_KNOWN_KEY = 'edmunds_models';
+const EDMUNDS_KNOWN_MAX = 600;
+const EDMUNDS_KNOWN_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** true (Edmunds has it), false (it doesn't) or undefined (not checked lately) */
+function knownState(known, key) {
+  const at = known[key];
+  if (typeof at !== 'number' || Date.now() - Math.abs(at) > EDMUNDS_KNOWN_MS) {
+    return undefined;
+  }
+  return at > 0;
+}
+
+const knownKey = (vehicle, candidate) => `${vehicle.year}|${vehicle.makeSlug}|${candidate.modelSlug}`;
+
+async function loadKnownModels() {
+  const { [EDMUNDS_KNOWN_KEY]: known } = await chrome.storage.local.get([EDMUNDS_KNOWN_KEY]);
+  return known && typeof known === 'object' ? known : {};
+}
+
+async function saveKnownModels(found) {
+  if (Object.keys(found).length === 0) {
+    return;
+  }
+  const known = { ...(await loadKnownModels()), ...found };
+  const keys = Object.keys(known);
+  // Oldest first out
+  keys.slice(0, Math.max(0, keys.length - EDMUNDS_KNOWN_MAX)).forEach((key) => delete known[key]);
+  await chrome.storage.local.set({ [EDMUNDS_KNOWN_KEY]: known });
+}
+
+/**
+ * The candidate Edmunds is known to have, when every longer model name is known not to exist
+ * ("Atlas" only counts once "Atlas Cross Sport ..." has been ruled out). null when a request is needed.
+ */
+function knownCandidate(candidates, vehicle, known) {
+  for (const candidate of candidates) {
+    const state = knownState(known, knownKey(vehicle, candidate));
+    if (state === true) {
+      return candidate;
+    }
+    if (state !== false) {
+      return null;
+    }
+  }
+  return null;
+}
+
 /**
  * Find the Edmunds trims page for a vehicle and read it.
  * request.vehicle is aaiParseVehicle's result: { year, make, makeSlug, words } where words are the model
- * followed by the trim. Tries the longest model name first ("Silverado 1500 LT", "Silverado 1500", "Silverado").
+ * followed by the trim. Every model name it could be ("Silverado 1500 LT", "Silverado 1500", "Silverado") is
+ * requested at once and the longest one Edmunds has wins.
+ * request.knownOnly: answer from earlier lookups without any request, as { found: true, url, model, trim,
+ * text: null }, or { found: false, unknown: true }.
  * Returns { found: true, url, model, trim, text } or { found: false, blocked, makeUrl, triedUrl }.
  */
 async function findEdmundsTrims(request) {
@@ -338,11 +393,25 @@ async function findEdmundsTrims(request) {
     throw new ServerError('Select the year, make and model first');
   }
 
-  const candidates = aaiModelCandidates(vehicle);
+  const allCandidates = aaiModelCandidates(vehicle);
+  const known = await loadKnownModels();
+  const sure = knownCandidate(allCandidates, vehicle, known);
+  if (request.knownOnly) {
+    return sure
+      ? { found: true, url: sure.url, model: sure.model, trim: sure.trim, text: null }
+      : { found: false, unknown: true };
+  }
+
+  // Skip names already known not to exist; when the model is known, that's the only request
+  const candidates = sure ? [sure] : allCandidates.filter((c) => knownState(known, knownKey(vehicle, c)) !== false);
+  const fetched = await Promise.all(candidates.map((candidate) => fetchEdmundsPage(candidate.url)));
+
+  const learned = {};
   let useTab = false;
   let blocked = false;
-  for (const candidate of candidates) {
-    let page = useTab ? { status: 0 } : await fetchEdmundsPage(candidate.url);
+  let result = null;
+  for (const [index, candidate] of candidates.entries()) {
+    let page = useTab ? { status: 0 } : fetched[index];
     if (page.status === 0 || (page.status === 200 && page.text.length < EDMUNDS_MIN_TEXT_CHARS && isEdmundsModelPage(page.url, candidate, vehicle))) {
       // Refused or nearly empty: read it the way a person would, in a tab
       useTab = true;
@@ -353,21 +422,30 @@ async function findEdmundsTrims(request) {
       break;
     }
     if (page.status === 200 && isEdmundsModelPage(page.url, candidate, vehicle) && page.text.length >= EDMUNDS_MIN_TEXT_CHARS) {
-      return {
+      learned[knownKey(vehicle, candidate)] = Date.now();
+      result = {
         found: true,
         url: candidate.url,
         model: candidate.model,
         trim: candidate.trim,
         text: page.text.slice(0, EDMUNDS_MAX_TEXT_CHARS)
       };
+      break;
     }
+    learned[knownKey(vehicle, candidate)] = -Date.now();
   }
-  return {
+  if (sure && !result && !blocked) {
+    // What was remembered no longer holds; forget it so the next lookup checks every name again
+    allCandidates.forEach((c) => { learned[knownKey(vehicle, c)] = 0; });
+  }
+  await saveKnownModels(learned).catch(() => {});
+
+  return result || {
     found: false,
     blocked,
     makeUrl: `https://www.edmunds.com/${vehicle.makeSlug}/`,
     // The most likely page, for the person to open themselves
-    triedUrl: candidates[candidates.length - 1]?.url || null
+    triedUrl: allCandidates[allCandidates.length - 1]?.url || null
   };
 }
 
@@ -387,6 +465,7 @@ const HANDLERS = {
       pageText: String(request.pageText || '').slice(0, 12000),
       edmundsUrl: String(request.edmundsUrl || ''),
       edmundsText: String(request.edmundsText || '').slice(0, EDMUNDS_MAX_TEXT_CHARS),
+      cacheOnly: request.cacheOnly === true,
       rooftopId: Number.isInteger(request.rooftopId) ? request.rooftopId : null
     },
     signal: AbortSignal.timeout(60000)

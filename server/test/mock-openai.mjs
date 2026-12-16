@@ -21,8 +21,8 @@ http.createServer((req, res) => {
       return res.end(JSON.stringify({ error: { message: 'Rate limit' } }));
     }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    // JSON mode (vehicle features): a fixed answer, with a duplicate to check clean-up
-    const reply = last.response_format?.type === 'json_object'
+    // Vehicle features (asks for JSON): a fixed answer, with a duplicate to check clean-up
+    const reply = (last.messages?.[0]?.content || '').includes('Reply with a JSON object only')
       ? '{"trim": "LE", "trimSource": "page", "features": ["CarPlay", "Adaptive Cruise", "carplay", "Backup Camera"], "note": ""}'
       : `Mock reply from ${last.model}.`;
     for (const word of reply.split(' ')) {
