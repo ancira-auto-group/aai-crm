@@ -1,16 +1,16 @@
 import { requireUser } from '../../../../../lib/auth.js';
 import { sql } from '../../../../../lib/db.js';
 import { HttpError, json, route } from '../../../../../lib/http.js';
-import { MODES } from '../../../../../lib/prompts.js';
+import { PROMPT_MODES } from '../../../../../lib/prompts.js';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** GET /api/admin/prompts/history?mode=enhance|response - saved versions, newest first */
+/** GET /api/admin/prompts/history?mode=enhance|response|features - saved versions, newest first */
 export const GET = route(async (request) => {
   await requireUser(request, { admin: true });
   const mode = new URL(request.url).searchParams.get('mode');
-  if (!MODES.includes(mode)) {
+  if (!PROMPT_MODES.includes(mode)) {
     throw new HttpError(400, 'Unknown prompt');
   }
   const versions = await sql`

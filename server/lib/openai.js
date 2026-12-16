@@ -32,8 +32,9 @@ async function toApiError(response) {
 /**
  * Stream a Chat Completions request.
  * Calls onDelta(text) for each chunk; resolves with { text, usage, truncated }.
+ * temperature and responseFormat (e.g. { type: 'json_object' }) are optional.
  */
-export async function streamChat({ model, messages, signal, onDelta }) {
+export async function streamChat({ model, messages, signal, onDelta, temperature = TEMPERATURE, responseFormat = null }) {
   const controller = new AbortController();
   let timedOut = false;
   let timeoutId = null;
@@ -62,7 +63,8 @@ export async function streamChat({ model, messages, signal, onDelta }) {
         messages,
         max_completion_tokens: MAX_COMPLETION_TOKENS,
         reasoning_effort: REASONING_EFFORT,
-        temperature: TEMPERATURE,
+        temperature,
+        ...(responseFormat ? { response_format: responseFormat } : {}),
         stream: true,
         stream_options: { include_usage: true }
       }),

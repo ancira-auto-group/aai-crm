@@ -292,6 +292,53 @@ test('English previews: translated, costed, but not counted as requests', async 
   assert.match(busy.data.error, /busy|spending limit/);
 });
 
+test('vehicle features: picked from the Edmunds page with the features prompt, counted as a request', async () => {
+  const before = (await api('/api/admin/usage', { token: state.admin })).data;
+  const body = {
+    vehicle: { year: 2019, make: 'Toyota', model: 'Corolla', trim: '' },
+    selection: '2019 Toyota Corolla',
+    pageText: 'Stock 12345 Trim: LE',
+    edmundsUrl: 'https://www.edmunds.com/toyota/corolla/2019/trims/',
+    edmundsText: 'LE 4dr Sedan: Apple CarPlay, adaptive cruise control',
+    rooftopId: state.nis
+  };
+  const result = await api('/api/features', { token: state.multi.token, body, headers: VERSION });
+  assert.equal(result.status, 200, JSON.stringify(result.data));
+  assert.equal(result.data.trim, 'LE');
+  assert.equal(result.data.trimSource, 'page');
+  assert.deepEqual(result.data.features, ['CarPlay', 'Adaptive Cruise', 'Backup Camera']);
+  assert.ok(result.data.requestId);
+
+  const ai = await lastAiRequest();
+  assert.match(ai.messages[0].content, /Feature list, highest priority first/);
+  assert.match(ai.messages[0].content, /Reply with a JSON object only/);
+  assert.deepEqual(ai.response_format, { type: 'json_object' });
+  assert.match(ai.messages[1].content, /Year: 2019\nMake: Toyota\nModel: Corolla/);
+  assert.match(ai.messages[1].content, /Trim: LE/);
+  assert.match(ai.messages[1].content, /adaptive cruise control/);
+
+  const row = await waitFor(async () => (await sql`
+    SELECT e.status, array_agg(s.rooftop_id) AS rooftops
+    FROM usage_events e JOIN usage_event_rooftops s ON s.event_id = e.id
+    WHERE e.mode = 'features' GROUP BY e.id`)[0]);
+  assert.equal(row.status, 'ok');
+  assert.deepEqual(row.rooftops, [state.nis]);
+  const after = (await api('/api/admin/usage', { token: state.admin })).data;
+  assert.equal(after.totals.requests, before.totals.requests + 1);
+  assert.equal(after.byRooftop.find((r) => r.rooftop === 'NIS').features, 1);
+
+  // The list is a prompt admins can edit
+  const prompts = (await api('/api/admin/prompts', { token: state.admin })).data.prompts;
+  assert.ok(prompts.find((p) => p.mode === 'features').content.includes('Rawr'));
+
+  // Errors
+  const post = (changes, token = state.multi.token) => api('/api/features', { token, body: { ...body, ...changes }, headers: VERSION });
+  assert.equal((await post({ edmundsUrl: 'https://evil.example.com/toyota/corolla/2019/trims/' })).status, 400);
+  assert.equal((await post({ vehicle: { year: 'abcd', make: 'Toyota', model: 'Corolla' } })).status, 400);
+  assert.equal((await post({ edmundsText: '' })).status, 400);
+  assert.equal((await post({}, null)).status, 401);
+});
+
 test('disabled rooftops and users lose access', async () => {
   await api(`/api/admin/rooftops/${state.nis}`, { token: state.admin, method: 'PATCH', body: { active: false } });
   assert.equal((await api('/api/me', { token: state.single.token })).status, 403); // only store disabled

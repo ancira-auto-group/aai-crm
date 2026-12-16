@@ -64,6 +64,7 @@ async function init() {
   if (status?.shortcuts) {
     $('shortcutEnhance').textContent = status.shortcuts.enhance || 'Not set';
     $('shortcutResponse').textContent = status.shortcuts.response || 'Not set';
+    $('shortcutFeatures').textContent = status.shortcuts.features || 'Not set';
   }
 
   if (!status?.signedIn) {

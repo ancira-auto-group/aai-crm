@@ -1,17 +1,17 @@
 import { requireUser } from '../../../../lib/auth.js';
 import { sql } from '../../../../lib/db.js';
 import { HttpError, json, readJson, route } from '../../../../lib/http.js';
-import { clearPromptCache, fetchPromptFromUrl, getPrompt, MODES } from '../../../../lib/prompts.js';
+import { clearPromptCache, fetchPromptFromUrl, getPrompt, PROMPT_MODES } from '../../../../lib/prompts.js';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const MAX_PROMPT_CHARS = 20000;
 
-/** GET /api/admin/prompts - both system prompts */
+/** GET /api/admin/prompts - every system prompt (Enhance, Reply, HomeNet features) */
 export const GET = route(async (request) => {
   await requireUser(request, { admin: true });
-  for (const mode of MODES) {
+  for (const mode of PROMPT_MODES) {
     await getPrompt(mode); // Imports the legacy prompt on first use
   }
   const prompts = await sql`
@@ -30,7 +30,7 @@ export const PUT = route(async (request) => {
   const admin = await requireUser(request, { admin: true });
   const body = await readJson(request);
 
-  if (!MODES.includes(body.mode)) {
+  if (!PROMPT_MODES.includes(body.mode)) {
     throw new HttpError(400, 'Unknown prompt');
   }
 

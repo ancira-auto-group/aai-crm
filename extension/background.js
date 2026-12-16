@@ -4,7 +4,7 @@
  * The OpenAI key, model choice, prompts and usage tracking all live on the server.
  */
 
-importScripts('config.js');
+importScripts('config.js', 'vehicle.js');
 
 const GENERATE_PORT_NAME = 'aai-generate';
 const REQUEST_TIMEOUT_MS = 15000; // Max wait for a response, and between streamed chunks
@@ -142,7 +142,8 @@ async function getShortcuts() {
   const shortcutFor = (name) => commands.find(c => c.name === name)?.shortcut || '';
   return {
     enhance: shortcutFor('enhance-selection'),
-    response: shortcutFor('reply-to-selection')
+    response: shortcutFor('reply-to-selection'),
+    features: shortcutFor('vehicle-features')
   };
 }
 
@@ -173,6 +174,11 @@ async function getStatus() {
  * Keyboard shortcuts: ask the page's content script to act on the current selection
  */
 chrome.commands.onCommand.addListener((command, tab) => {
+  if (command === 'vehicle-features' && tab?.id) {
+    // Its own action name, so the VinSolutions content script ignores it
+    chrome.tabs.sendMessage(tab.id, { action: 'featuresShortcut' }, { frameId: 0 }).catch(() => {});
+    return;
+  }
   const mode = { 'enhance-selection': 'enhance', 'reply-to-selection': 'response' }[command];
   if (!mode || !tab?.id) {
     return;
@@ -183,7 +189,7 @@ chrome.commands.onCommand.addListener((command, tab) => {
 
 // The only actions content scripts (running inside CRM pages) may trigger
 const CONTENT_SCRIPT_ACTIONS = new Set(['getStatus', 'openOptions', 'setLastStore', 'sendFeedback', 'sendOutcome', 'translate',
-  'dwightLookup', 'dwightFeedback']);
+  'dwightLookup', 'dwightFeedback', 'edmundsTrims', 'vehicleFeatures']);
 
 /* ---------- feedback on Dwight's messages (dwight-feedback.js) ---------- */
 
@@ -209,7 +215,182 @@ function dwightKeyFrom(request) {
   return key;
 }
 
+/* ---------- vehicle features on HomeNet IOL (homenet-features.js) ---------- */
+
+const HOMENET_ACTIONS = new Set(['edmundsTrims', 'vehicleFeatures']);
+const HOMENET_HOSTS = /(^|\.)homenetiol\.com$/i;
+const EDMUNDS_TIMEOUT_MS = 15000;
+const EDMUNDS_TAB_TIMEOUT_MS = 25000;
+const EDMUNDS_MIN_TEXT_CHARS = 1500; // Less than this isn't a trims page (an error or "checking your browser" page)
+const EDMUNDS_MAX_TEXT_CHARS = 60000; // Same limit as the server
+
+function isHomenetPage(sender) {
+  try {
+    return !!sender.tab && HOMENET_HOSTS.test(new URL(sender.url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** Whether Edmunds answered with this model's own page, not a redirect to the make or the home page */
+function isEdmundsModelPage(finalUrl, candidate, vehicle) {
+  try {
+    const path = new URL(finalUrl).pathname.toLowerCase();
+    return path.startsWith(`/${vehicle.makeSlug}/${candidate.modelSlug}/${vehicle.year}/`);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Plain request for an Edmunds page, with the person's Edmunds cookies like a normal visit.
+ * Returns { status, url, text }. status 0 means it couldn't be read this way (blocked, timed out, offline).
+ */
+async function fetchEdmundsPage(url) {
+  try {
+    const response = await fetch(url, { credentials: 'include', signal: AbortSignal.timeout(EDMUNDS_TIMEOUT_MS) });
+    if (response.status === 404 || response.status === 410) {
+      return { status: 404, url: response.url, text: '' };
+    }
+    if (!response.ok) {
+      return { status: 0, url, text: '' };
+    }
+    return { status: 200, url: response.url, text: aaiHtmlToText(await response.text()) };
+  } catch {
+    return { status: 0, url, text: '' };
+  }
+}
+
+function waitForTabLoad(tabId, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const finish = (error) => {
+      clearTimeout(timer);
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      chrome.tabs.onRemoved.removeListener(onRemoved);
+      error ? reject(error) : resolve();
+    };
+    const onUpdated = (id, info) => {
+      if (id === tabId && info.status === 'complete') {
+        finish();
+      }
+    };
+    const onRemoved = (id) => {
+      if (id === tabId) {
+        finish(new Error('Tab closed'));
+      }
+    };
+    const timer = setTimeout(() => finish(new Error('Timed out')), timeoutMs);
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    chrome.tabs.onRemoved.addListener(onRemoved);
+    chrome.tabs.get(tabId).then((tab) => tab.status === 'complete' && finish()).catch(() => {});
+  });
+}
+
+/**
+ * Fallback when Edmunds refuses the plain request: open the page in a background tab, read what it shows,
+ * and close the tab again. Same { status, url, text } as fetchEdmundsPage.
+ */
+async function readEdmundsInTab(url) {
+  let tab = null;
+  try {
+    tab = await chrome.tabs.create({ url, active: false });
+    await waitForTabLoad(tab.id, EDMUNDS_TAB_TIMEOUT_MS);
+    await new Promise((resolve) => setTimeout(resolve, 800)); // Let the page finish drawing its lists
+    const [{ result }] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => ({
+        status: performance.getEntriesByType('navigation')[0]?.responseStatus || 200,
+        url: location.href,
+        text: (document.querySelector('main') || document.body).innerText
+      })
+    });
+    if (result.status === 404 || result.status === 410) {
+      return { status: 404, url: result.url, text: '' };
+    }
+    if (result.status >= 400) {
+      return { status: 0, url, text: '' };
+    }
+    return { status: 200, url: result.url, text: String(result.text || '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim() };
+  } catch (error) {
+    console.warn('AAI CRM Extension: Could not read Edmunds in a tab', error);
+    return { status: 0, url, text: '' };
+  } finally {
+    if (tab?.id) {
+      chrome.tabs.remove(tab.id).catch(() => {});
+    }
+  }
+}
+
+/**
+ * Find the Edmunds trims page for a vehicle and read it.
+ * request.vehicle is aaiParseVehicle's result: { year, make, makeSlug, words } where words are the model
+ * followed by the trim. Tries the longest model name first ("Silverado 1500 LT", "Silverado 1500", "Silverado").
+ * Returns { found: true, url, model, trim, text } or { found: false, blocked, makeUrl, triedUrl }.
+ */
+async function findEdmundsTrims(request) {
+  const v = request.vehicle || {};
+  const vehicle = {
+    year: Number(v.year),
+    makeSlug: aaiSlug(v.makeSlug),
+    words: (Array.isArray(v.words) ? v.words : []).slice(0, 12).map((w) => String(w).slice(0, 40))
+  };
+  if (!Number.isInteger(vehicle.year) || vehicle.year < 1980 || vehicle.year > 2049 || !vehicle.makeSlug || !vehicle.words.length) {
+    throw new ServerError('Select the year, make and model first');
+  }
+
+  const candidates = aaiModelCandidates(vehicle);
+  let useTab = false;
+  let blocked = false;
+  for (const candidate of candidates) {
+    let page = useTab ? { status: 0 } : await fetchEdmundsPage(candidate.url);
+    if (page.status === 0 || (page.status === 200 && page.text.length < EDMUNDS_MIN_TEXT_CHARS && isEdmundsModelPage(page.url, candidate, vehicle))) {
+      // Refused or nearly empty: read it the way a person would, in a tab
+      useTab = true;
+      page = await readEdmundsInTab(candidate.url);
+    }
+    if (page.status === 0) {
+      blocked = true;
+      break;
+    }
+    if (page.status === 200 && isEdmundsModelPage(page.url, candidate, vehicle) && page.text.length >= EDMUNDS_MIN_TEXT_CHARS) {
+      return {
+        found: true,
+        url: candidate.url,
+        model: candidate.model,
+        trim: candidate.trim,
+        text: page.text.slice(0, EDMUNDS_MAX_TEXT_CHARS)
+      };
+    }
+  }
+  return {
+    found: false,
+    blocked,
+    makeUrl: `https://www.edmunds.com/${vehicle.makeSlug}/`,
+    // The most likely page, for the person to open themselves
+    triedUrl: candidates[candidates.length - 1]?.url || null
+  };
+}
+
 const HANDLERS = {
+  edmundsTrims: (request) => findEdmundsTrims(request),
+  // Key features for the vehicle, picked by the AI from the Edmunds page with the admins' feature list
+  vehicleFeatures: (request) => callServer('/api/features', {
+    method: 'POST',
+    body: {
+      vehicle: {
+        year: Number(request.vehicle?.year),
+        make: String(request.vehicle?.make || '').slice(0, 60),
+        model: String(request.vehicle?.model || '').slice(0, 80),
+        trim: String(request.vehicle?.trim || '').slice(0, 120)
+      },
+      selection: String(request.selection || '').slice(0, 300),
+      pageText: String(request.pageText || '').slice(0, 12000),
+      edmundsUrl: String(request.edmundsUrl || ''),
+      edmundsText: String(request.edmundsText || '').slice(0, EDMUNDS_MAX_TEXT_CHARS),
+      rooftopId: Number.isInteger(request.rooftopId) ? request.rooftopId : null
+    },
+    signal: AbortSignal.timeout(60000)
+  }),
   // What happened to a result (used / discarded / edited) and its thumbs rating; best effort
   sendOutcome: (request) => callServer('/api/outcome', {
     method: 'POST',
@@ -295,6 +476,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   // Only the extension's own pages may sign in/out or change settings; content scripts can read status
   const fromContentScript = !!sender.tab && !sender.url?.startsWith(chrome.runtime.getURL(''));
   if (fromContentScript && !CONTENT_SCRIPT_ACTIONS.has(request.action)) {
+    sendResponse({ ok: false, error: 'Not allowed' });
+    return false;
+  }
+  if (HOMENET_ACTIONS.has(request.action) && !isHomenetPage(sender)) {
     sendResponse({ ok: false, error: 'Not allowed' });
     return false;
   }

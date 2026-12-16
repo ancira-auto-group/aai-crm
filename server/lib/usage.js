@@ -25,7 +25,8 @@ export function parseRange(searchParams) {
  * Usage totals for an inclusive local-date range, broken down by rooftop, user and day.
  * Cancelled and failed requests are counted separately and excluded from token and cost totals
  * (they are near zero anyway). English previews (mode 'translate') add to tokens and cost but aren't
- * counted as requests: they belong to the Enhance/Reply request they were made for.
+ * counted as requests: they belong to the Enhance/Reply request they were made for. HomeNet vehicle-feature
+ * lookups (mode 'features') are requests of their own.
  */
 export async function usageReport({ from, to }) {
   const tz = REPORT_TIMEZONE;
@@ -55,6 +56,7 @@ export async function usageReport({ from, to }) {
              round(coalesce(sum(s.share) FILTER (WHERE e.status = 'ok' AND e.mode <> 'translate'), 0))::int AS requests,
              round(coalesce(sum(s.share) FILTER (WHERE e.status = 'ok' AND e.mode = 'enhance'), 0))::int AS enhance,
              round(coalesce(sum(s.share) FILTER (WHERE e.status = 'ok' AND e.mode = 'response'), 0))::int AS response,
+             round(coalesce(sum(s.share) FILTER (WHERE e.status = 'ok' AND e.mode = 'features'), 0))::int AS features,
              round(coalesce(sum((e.input_tokens + e.output_tokens) * s.share), 0))::bigint AS tokens,
              coalesce(sum(e.cost_usd * s.share), 0)::float AS cost_usd,
              count(DISTINCT e.user_id)::int AS active_users,
@@ -76,6 +78,7 @@ export async function usageReport({ from, to }) {
              count(*) FILTER (WHERE e.status = 'ok' AND e.mode <> 'translate')::int,
              count(*) FILTER (WHERE e.status = 'ok' AND e.mode = 'enhance')::int,
              count(*) FILTER (WHERE e.status = 'ok' AND e.mode = 'response')::int,
+             count(*) FILTER (WHERE e.status = 'ok' AND e.mode = 'features')::int,
              coalesce(sum(e.input_tokens + e.output_tokens), 0)::bigint,
              coalesce(sum(e.cost_usd), 0)::float,
              count(DISTINCT e.user_id)::int,
@@ -105,6 +108,7 @@ export async function usageReport({ from, to }) {
            count(*) FILTER (WHERE e.status = 'ok' AND e.mode <> 'translate')::int AS requests,
            count(*) FILTER (WHERE e.status = 'ok' AND e.mode = 'enhance')::int AS enhance,
            count(*) FILTER (WHERE e.status = 'ok' AND e.mode = 'response')::int AS response,
+           count(*) FILTER (WHERE e.status = 'ok' AND e.mode = 'features')::int AS features,
            coalesce(sum(e.input_tokens + e.output_tokens), 0)::bigint AS tokens,
            coalesce(sum(e.cost_usd), 0)::float AS cost_usd,
            max(e.created_at) AS last_used,

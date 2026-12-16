@@ -1,10 +1,14 @@
 {
   "manifest_version": 3,
   "name": "AAI for CRM - Text Enhancement",
-  "version": "3.7.1",
-  "description": "Enhance text on VinSolutions CRM pages using AI-powered suggestions",
+  "version": "3.8.0",
+  "description": "Enhance text on VinSolutions CRM pages using AI-powered suggestions, and look up vehicle features in HomeNet IOL",
   "permissions": [
-    "storage"
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://www.edmunds.com/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -17,6 +21,14 @@
       ],
       "js": ["content.js", "dwight-feedback.js"],
       "css": ["styles/content.css"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://*.homenetiol.com/*"
+      ],
+      "js": ["vehicle.js", "homenet-features.js"],
+      "css": ["styles/homenet.css"],
       "run_at": "document_idle"
     }
   ],
@@ -37,6 +49,10 @@
     "reply-to-selection": {
       "suggested_key": { "default": "Alt+Shift+R" },
       "description": "Suggest a response to the selected message"
+    },
+    "vehicle-features": {
+      "suggested_key": { "default": "Alt+Shift+F" },
+      "description": "Look up key features for the selected vehicle (HomeNet IOL)"
     }
   },
   "options_page": "options.html",
