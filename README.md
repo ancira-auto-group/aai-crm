@@ -29,7 +29,7 @@ At stores where it's turned on, Dwight's own texts and emails in VinSolutions sh
 
 ### Vehicle features in HomeNet IOL
 
-On a vehicle page in HomeNet IOL (homenetiol.com), select the vehicle's year, make and model, for example `2021 Chevrolet Silverado 1500 LT`, and click **Features** (or press **Alt+Shift+F**). A panel in the top right shows:
+On a vehicle page in HomeNet IOL (homenetiol.com), select the vehicle's year, make and model, for example `2021 Chevrolet Silverado 1500 LT`. A panel opens by itself in the top right (**Alt+Shift+F** opens it again for the current selection) and shows:
 
 - the link to the **Edmunds trims page** for that year, make and model
 - the **trim** it used: the one you selected, or the one it read from the page if you selected only the year, make and model

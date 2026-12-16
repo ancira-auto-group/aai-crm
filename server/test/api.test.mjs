@@ -339,6 +339,26 @@ test('vehicle features: picked from the Edmunds page with the features prompt, c
   assert.equal((await post({}, null)).status, 401);
 });
 
+test('the extension is allowed to call every endpoint it uses (CORS)', async () => {
+  const origin = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
+  const paths = ['/api/auth/login', '/api/auth/logout', '/api/auth/password', '/api/me', '/api/generate', '/api/translate',
+    '/api/features', '/api/feedback', '/api/outcome', '/api/dwight/lookup', '/api/dwight/feedback'];
+  for (const path of paths) {
+    const res = await fetch(BASE + path, {
+      method: 'OPTIONS',
+      headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization,content-type,x-aai-extension-version' }
+    });
+    assert.equal(res.status, 204, `preflight ${path}`);
+    assert.equal(res.headers.get('access-control-allow-origin'), origin, `allow-origin ${path}`);
+  }
+  // The answer itself carries the header too
+  const me = await fetch(`${BASE}/api/features`, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: '{}' });
+  assert.equal(me.headers.get('access-control-allow-origin'), origin);
+  // Other sites get nothing
+  const other = await fetch(`${BASE}/api/features`, { method: 'OPTIONS', headers: { Origin: 'https://example.com' } });
+  assert.equal(other.status, 403);
+});
+
 test('disabled rooftops and users lose access', async () => {
   await api(`/api/admin/rooftops/${state.nis}`, { token: state.admin, method: 'PATCH', body: { active: false } });
   assert.equal((await api('/api/me', { token: state.single.token })).status, 403); // only store disabled

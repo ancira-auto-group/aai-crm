@@ -4,6 +4,12 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
+## [3.8.1] - 2026-12-16
+
+- Fixed "Can't reach the AAI server" in the HomeNet vehicle features panel: the server didn't allow the extension to call the new features address. Server fix; it applies to 3.8.0 installs too
+- Fixed the English preview of Spanish texts (3.5.0), which was blocked the same way
+- **The features panel opens by itself** when you select a vehicle's year, make and model in HomeNet IOL; there's no Features button to click. Selecting the same vehicle again on the page shows the earlier result without asking the AI twice
+
 ## [3.8.0] - 2026-12-16
 
 - **Vehicle features in HomeNet IOL**: on a homenetiol.com vehicle page, select the year, make and model (and the trim, if it's there), then click **Features** or press Alt+Shift+F. A panel shows the link to the Edmunds trims page and up to 8 features that are standard on the vehicle's trim, in priority order, for picking a Vehicle Badge overlay. Multi-word models (Silverado 1500, Atlas Cross Sport) are found by checking Edmunds. If the trim isn't in the selection, it's read from the page. Options and packages added to a particular vehicle aren't included: Edmunds lists what's standard on the trim
