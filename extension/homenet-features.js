@@ -7,7 +7,7 @@
  */
 
 (() => {
-  const SELECTION_DEBOUNCE_MS = 300;
+  const SELECTION_DEBOUNCE_MS = 100; // Only runs once a selection is finished, so this can be short
   const FRAME_SCAN_INTERVAL_MS = 1500;
   const MAX_SELECTION_CHARS = 120; // A year, make, model and trim; longer selections are something else
   const NEARBY_TEXT_CHARS = 6000; // Text around the selection sent to find the trim
@@ -374,6 +374,45 @@
       }
 
       body.appendChild(statusRow('Finding the Edmunds trims page…'));
+      const finish = (edmunds, result) => {
+        body.querySelector('.aai-hn-status')?.remove();
+        setTitle(`${vehicle.year} ${vehicle.make} ${edmunds.model}`);
+        if (!body.querySelector('.aai-hn-linkblock')) {
+          body.appendChild(linkBlock(edmunds.url));
+        }
+        showFeatures(body, result);
+        remembered.set(active.text, { edmunds: { model: edmunds.model, url: edmunds.url }, result });
+        if (remembered.size > MAX_REMEMBERED) {
+          remembered.delete(remembered.keys().next().value);
+        }
+      };
+      const askServer = (edmunds, extra) => send({
+        action: 'vehicleFeatures',
+        vehicle: { year: vehicle.year, make: vehicle.make, model: edmunds.model, trim: edmunds.trim },
+        selection: active.text,
+        pageText,
+        edmundsUrl: edmunds.url,
+        rooftopId: status.lastStoreId,
+        ...extra
+      });
+
+      // A vehicle like one looked up before: the Edmunds page is already known, and the server may
+      // remember the answer, so nothing needs reading. Any failure here just means the full lookup below.
+      const knownPage = await send({ action: 'edmundsTrims', vehicle, knownOnly: true }).catch(() => null);
+      if (stale()) {
+        return;
+      }
+      if (knownPage?.found) {
+        const quick = await askServer(knownPage, { cacheOnly: true }).catch(() => null);
+        if (stale()) {
+          return;
+        }
+        if (quick && !quick.miss) {
+          finish(knownPage, quick);
+          return;
+        }
+      }
+
       const edmunds = await send({ action: 'edmundsTrims', vehicle });
       if (stale()) {
         return;
@@ -395,23 +434,11 @@
       setTitle(`${vehicle.year} ${vehicle.make} ${edmunds.model}`);
       body.append(linkBlock(edmunds.url), statusRow('Reading the trims and picking features…'));
 
-      const result = await send({
-        action: 'vehicleFeatures',
-        vehicle: { year: vehicle.year, make: vehicle.make, model: edmunds.model, trim: edmunds.trim },
-        selection: active.text,
-        pageText,
-        edmundsUrl: edmunds.url,
-        edmundsText: edmunds.text,
-        rooftopId: status.lastStoreId
-      });
+      const result = await askServer(edmunds, { edmundsText: edmunds.text });
       if (stale()) {
         return;
       }
-      showFeatures(body, result);
-      remembered.set(active.text, { edmunds: { model: edmunds.model, url: edmunds.url }, result });
-      if (remembered.size > MAX_REMEMBERED) {
-        remembered.delete(remembered.keys().next().value);
-      }
+      finish(edmunds, result);
     } catch (error) {
       if (stale()) {
         return;

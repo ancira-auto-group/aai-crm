@@ -172,3 +172,13 @@ ALTER TABLE prompts DROP CONSTRAINT IF EXISTS prompts_mode_check;
 ALTER TABLE prompts ADD CONSTRAINT prompts_mode_check CHECK (mode IN ('enhance', 'response', 'features'));
 ALTER TABLE prompt_versions DROP CONSTRAINT IF EXISTS prompt_versions_mode_check;
 ALTER TABLE prompt_versions ADD CONSTRAINT prompt_versions_mode_check CHECK (mode IN ('enhance', 'response', 'features'));
+
+-- Remembered vehicle-feature answers (3.8.2), so the same year/make/model/trim isn't sent to the AI twice.
+-- key is a hash of the Edmunds URL, the trim and the features prompt (see app/api/features/route.js).
+CREATE TABLE IF NOT EXISTS feature_cache (
+  key          text PRIMARY KEY,
+  edmunds_url  text NOT NULL,
+  result       jsonb NOT NULL,                        -- { trim, trimSource, features, note }
+  hits         integer NOT NULL DEFAULT 0,
+  created_at   timestamptz NOT NULL DEFAULT now()
+);

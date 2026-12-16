@@ -82,7 +82,7 @@ async function createUser(adminToken, fields, password) {
 const state = {};
 
 before(async () => {
-  await query(`TRUNCATE result_outcomes, usage_event_rooftops, usage_events, feedback, prompt_versions, prompts,
+  await query(`TRUNCATE feature_cache, result_outcomes, usage_event_rooftops, usage_events, feedback, prompt_versions, prompts,
                sessions, user_rooftops, users, rooftops RESTART IDENTITY CASCADE`);
   await sql`
     INSERT INTO users (email, name, role, is_developer, password_hash, must_change_password)
@@ -312,7 +312,7 @@ test('vehicle features: picked from the Edmunds page with the features prompt, c
   const ai = await lastAiRequest();
   assert.match(ai.messages[0].content, /Feature list, highest priority first/);
   assert.match(ai.messages[0].content, /Reply with a JSON object only/);
-  assert.deepEqual(ai.response_format, { type: 'json_object' });
+  assert.equal(result.data.cached, false);
   assert.match(ai.messages[1].content, /Year: 2019\nMake: Toyota\nModel: Corolla/);
   assert.match(ai.messages[1].content, /Trim: LE/);
   assert.match(ai.messages[1].content, /adaptive cruise control/);
@@ -326,6 +326,31 @@ test('vehicle features: picked from the Edmunds page with the features prompt, c
   const after = (await api('/api/admin/usage', { token: state.admin })).data;
   assert.equal(after.totals.requests, before.totals.requests + 1);
   assert.equal(after.byRooftop.find((r) => r.rooftop === 'NIS').features, 1);
+
+  // The same page again: the remembered answer, without asking the AI, still counted as a request
+  const marker = await api('/api/translate', { token: state.multi.token, body: { text: 'hola marker' }, headers: VERSION });
+  assert.equal(marker.status, 200);
+  await waitFor(async () => (await sql`SELECT 1 FROM feature_cache`)[0]);
+  const again = await api('/api/features', { token: state.multi.token, body, headers: VERSION });
+  assert.equal(again.data.cached, true);
+  assert.deepEqual(again.data.features, result.data.features);
+  assert.equal((await lastAiRequest()).messages[1].content, 'hola marker');
+  // Asking for a remembered answer only, before reading Edmunds
+  const { edmundsText, ...withoutEdmunds } = body;
+  const hit = await api('/api/features', { token: state.multi.token, body: { ...withoutEdmunds, cacheOnly: true }, headers: VERSION });
+  assert.equal(hit.data.cached, true);
+  const miss = await api('/api/features', { token: state.multi.token, body: { ...withoutEdmunds, pageText: 'Trim: XSE', cacheOnly: true }, headers: VERSION });
+  assert.deepEqual(miss.data, { miss: true });
+  // A selected trim shares one answer across pages
+  const le = { ...body, vehicle: { ...body.vehicle, trim: 'LE' }, selection: '2019 Toyota Corolla LE' };
+  assert.equal((await api('/api/features', { token: state.multi.token, body: le, headers: VERSION })).data.cached, false);
+  await waitFor(async () => (await sql`SELECT count(*)::int AS n FROM feature_cache`)[0].n === 2);
+  assert.equal((await api('/api/features', { token: state.multi.token, body: { ...le, pageText: 'another vehicle' }, headers: VERSION })).data.cached, true);
+  const variants = await waitFor(async () => {
+    const rows = await sql`SELECT variant, count(*)::int AS n FROM usage_events WHERE mode = 'features' GROUP BY variant ORDER BY variant`;
+    return rows.reduce((sum, r) => sum + r.n, 0) === 5 && rows;
+  });
+  assert.deepEqual(variants.map((r) => [r.variant, r.n]), [['ai', 2], ['cached', 3]]);
 
   // The list is a prompt admins can edit
   const prompts = (await api('/api/admin/prompts', { token: state.admin })).data.prompts;

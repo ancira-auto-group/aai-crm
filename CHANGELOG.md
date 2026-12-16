@@ -4,6 +4,16 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
+## [3.8.2] - 2026-12-16
+
+- **Faster vehicle features in HomeNet IOL**
+  - Answers are remembered on the server for 30 days. A year, make, model and trim that anyone has looked up before comes back at once, without asking the AI again (it still counts as a request, at no cost). Editing the Vehicle features prompt starts fresh
+  - The extension remembers which model names Edmunds has, so a vehicle like one looked up before needs no Edmunds request when the answer is remembered, and one otherwise
+  - For a new vehicle, the possible Edmunds pages ("Silverado 1500 LT", "Silverado 1500", "Silverado") are checked at the same time, not one after another
+  - The AI is asked without the strict JSON mode, and each lookup records its timings (setup, first AI text, total) like Enhance and Reply
+- Usage tab: **Results by button** shows feature lookups as "Asked the AI" or "Remembered answer"
+- Server: new `feature_cache` table (run `npm run migrate`; until then lookups work, just without remembered answers)
+
 ## [3.8.1] - 2026-12-16
 
 - Fixed "Can't reach the AAI server" in the HomeNet vehicle features panel: the server didn't allow the extension to call the new features address. Server fix; it applies to 3.8.0 installs too

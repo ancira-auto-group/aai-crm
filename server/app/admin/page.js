@@ -247,8 +247,8 @@ function UsageTab() {
                   <tbody>
                     {report.byVariant.map((v) => (
                       <tr key={`${v.variant}-${v.mode}`}>
-                        <td>{v.variant === 'initial' ? 'First result' : v.variant}</td>
-                        <td>{v.mode === 'enhance' ? 'Enhance' : 'Reply'}</td>
+                        <td>{{ initial: 'First result', ai: 'Asked the AI', cached: 'Remembered answer' }[v.variant] || v.variant}</td>
+                        <td>{{ enhance: 'Enhance', response: 'Reply', features: 'Features' }[v.mode] || v.mode}</td>
                         <td className="num">{count(v.requests)}</td>
                         <td className="num">{usedRate(v.used, v.discarded)}</td>
                         <td className="num hide-sm">{v.used > 0 ? `${Math.round((100 * v.edited) / v.used)}%` : '—'}</td>
