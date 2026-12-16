@@ -325,7 +325,7 @@ async function readEdmundsInTab(url) {
    the time it was checked, negative when Edmunds had no such model. Forgotten after 30 days, in case a check
    was wrong. With it, a vehicle seen before needs one Edmunds request, or none when the server remembers
    the answer. */
-const EDMUNDS_KNOWN_KEY = 'edmunds_models';
+const EDMUNDS_KNOWN_KEY = 'edmunds_models_v2'; // v2: 3.9.1 starts fresh, dropping names wrongly remembered as missing
 const EDMUNDS_KNOWN_MAX = 600;
 const EDMUNDS_KNOWN_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -412,12 +412,15 @@ async function findEdmundsTrims(request) {
   let result = null;
   for (const [index, candidate] of candidates.entries()) {
     let page = useTab ? { status: 0 } : fetched[index];
-    if (page.status === 0 || (page.status === 200 && page.text.length < EDMUNDS_MIN_TEXT_CHARS && isEdmundsModelPage(page.url, candidate, vehicle))) {
-      // Refused or nearly empty: read it the way a person would, in a tab
+    const nearlyEmpty = (p) => p.status === 200 && p.text.length < EDMUNDS_MIN_TEXT_CHARS;
+    if (page.status === 0 || nearlyEmpty(page)) {
+      // Refused, or a nearly empty page (often "checking your browser", at any address): read it the way a
+      // person would, in a tab
       useTab = true;
       page = await readEdmundsInTab(candidate.url);
     }
-    if (page.status === 0) {
+    if (page.status === 0 || nearlyEmpty(page)) {
+      // Still nothing readable. That's Edmunds refusing, not proof that the model doesn't exist
       blocked = true;
       break;
     }
@@ -434,9 +437,14 @@ async function findEdmundsTrims(request) {
     }
     learned[knownKey(vehicle, candidate)] = -Date.now();
   }
-  if (sure && !result && !blocked) {
-    // What was remembered no longer holds; forget it so the next lookup checks every name again
-    allCandidates.forEach((c) => { learned[knownKey(vehicle, c)] = 0; });
+  if (!result) {
+    // Names Edmunds doesn't have are only worth remembering next to the one it does have. With nothing
+    // found, remember nothing, so a bad answer from Edmunds can't stick; and forget what was remembered
+    // if it no longer holds, so the next lookup checks every name again
+    Object.keys(learned).forEach((key) => delete learned[key]);
+    if (sure && !blocked) {
+      allCandidates.forEach((c) => { learned[knownKey(vehicle, c)] = 0; });
+    }
   }
   await saveKnownModels(learned).catch(() => {});
 

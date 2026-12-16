@@ -4,6 +4,12 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
+## [3.9.1] - 2026-12-16
+
+- Vehicle features: "Edmunds has no trims page" for vehicles that have one (a 2027 Ram 1500). When Edmunds answers the extension with a nearly empty page, such as a browser check, that's now treated as Edmunds refusing: the page is read in a background tab instead, and if that fails too the panel says Edmunds didn't let it read the page, with the link
+- Model names Edmunds doesn't have are only remembered next to the one it does have, so one bad answer from Edmunds can't make a vehicle "not found" for a month. Names remembered before this version are dropped
+- The "no trims page" message also links to the page it tried
+
 ## [3.9.0] - 2026-12-16
 
 - **Vehicle features: a new vehicle's options and packages count**
