@@ -22,9 +22,14 @@ http.createServer((req, res) => {
     }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     // Vehicle features (asks for JSON): a fixed answer, with a duplicate to check clean-up
-    const reply = (last.messages?.[0]?.content || '').includes('Reply with a JSON object only')
-      ? '{"trim": "LE", "trimSource": "page", "features": ["CarPlay", "Adaptive Cruise", "carplay", "Backup Camera"], "note": ""}'
-      : `Mock reply from ${last.model}.`;
+    const system = last.messages?.[0]?.content || '';
+    let reply = `Mock reply from ${last.model}.`;
+    if (system.includes('Reply with a JSON object only')) {
+      // With installed options: one feature from an option, and one "installed" name that isn't in the list
+      reply = system.includes('# Installed options and packages')
+        ? '{"trim": "LE", "trimSource": "page", "features": ["Tow Package", "CarPlay"], "installed": ["tow package", "Sunroof"], "note": ""}'
+        : '{"trim": "LE", "trimSource": "page", "features": ["CarPlay", "Adaptive Cruise", "carplay", "Backup Camera"], "note": ""}';
+    }
     for (const word of reply.split(' ')) {
       res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: `${word} ` } }] })}\n\n`);
       await new Promise((r) => setTimeout(r, 5));

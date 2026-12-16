@@ -463,6 +463,8 @@ const HANDLERS = {
       },
       selection: String(request.selection || '').slice(0, 300),
       pageText: String(request.pageText || '').slice(0, 12000),
+      installedOptions: (Array.isArray(request.installedOptions) ? request.installedOptions : [])
+        .slice(0, 60).map((option) => String(option).slice(0, 300)),
       edmundsUrl: String(request.edmundsUrl || ''),
       edmundsText: String(request.edmundsText || '').slice(0, EDMUNDS_MAX_TEXT_CHARS),
       cacheOnly: request.cacheOnly === true,

@@ -34,8 +34,9 @@ On a vehicle page in HomeNet IOL (homenetiol.com), select the vehicle's year, ma
 - the link to the **Edmunds trims page** for that year, make and model
 - the **trim** it used: the one you selected, or the one it read from the page if you selected only the year, make and model
 - up to 8 **features that are standard on that trim**, in your dealership's priority order, with **Copy list**
+- on a **new vehicle**, the options and packages checked on **Equipment > Installed Options** count too, marked **option** in the list. HomeNet loads that tab only when it's opened: open it and the list updates by itself
 
-Use the list to pick the Vehicle Badge overlay. It covers what Edmunds lists as standard on the trim; options and packages added to a particular vehicle aren't included, so check the vehicle for those. If the trim can't be identified, the panel says so and lists only what every trim has.
+Use the list to pick the Vehicle Badge overlay. On a used vehicle it covers what Edmunds lists as standard on the trim; options and packages added to that vehicle aren't included, so check the vehicle for those. If the trim can't be identified, the panel says so and lists only what every trim has.
 
 Forgot your password? Ask your administrator to reset it.
 

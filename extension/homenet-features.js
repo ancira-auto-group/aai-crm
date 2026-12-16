@@ -3,6 +3,8 @@
  * Select a vehicle's year, make and model (and trim, if it's there) on a vehicle page:
  * a panel opens by itself and shows the link to the Edmunds trims page and the vehicle's key features, picked by the AI from that
  * page using the admins' priority list (the "Vehicle features" prompt on the admin page).
+ * For a new vehicle, the options and packages checked on its Equipment > Installed Options tab count too:
+ * they're read from the page once that tab has been opened.
  * Vehicle text helpers (aaiParseVehicle...) come from vehicle.js, loaded just before this file.
  */
 
@@ -14,12 +16,16 @@
   const FIELD_TEXT_CHARS = 5000; // The page's filled-in form fields (Trim: LE ...) sent for the same reason
   const OWN_UI_SELECTOR = '.aai-hn-panel';
   const MAX_REMEMBERED = 50; // Results kept for this page, so selecting a vehicle again doesn't ask twice
+  const MAX_OPTIONS = 60; // Installed options sent with a new vehicle (same limit as the server)
+  const MAX_OPTION_CHARS = 300;
+  const INSTALLED_CATEGORY = /inst\.?\s*option/i; // The Category column of an installed-option row: "Inst.Option"
   const SKIPPED_INPUT_TYPES = new Set(['hidden', 'password', 'file', 'button', 'submit', 'reset', 'image']);
 
   let selectionTimeout = null;
   let panel = null;
   let shownText = ''; // The selection the open panel is for
-  const remembered = new Map(); // selection text -> { edmunds, result }
+  let waitingForOptions = null; // A new vehicle shown without its options: the lookup to redo once they can be read
+  const remembered = new Map(); // selection text + installed options -> { edmunds, result }
   let runId = 0; // Results from an earlier lookup are ignored once a new one starts or the panel closes
   const watchedDocs = new WeakSet();
 
@@ -208,6 +214,87 @@
     ].filter(Boolean).join('\n\n');
   }
 
+  /* ---------- a new vehicle's installed options ---------- */
+
+  /** The table row (or closest thing to one) a checkbox belongs to */
+  function rowOf(checkbox) {
+    const row = checkbox.closest('tr, [role="row"], li');
+    if (row) {
+      return row;
+    }
+    let node = checkbox.parentElement;
+    for (let depth = 0; node && depth < 4; depth++, node = node.parentElement) {
+      if (node.querySelector('input[type="text"], input:not([type]), textarea')) {
+        return node;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * The options and packages checked on HomeNet's Equipment > Installed Options tab, as "CODE: DESCRIPTION"
+   * lines. Each row there has an On checkbox, an option code, the description in a text box, and the
+   * category "Inst.Option". HomeNet only loads the tab once it's opened, so this is empty until then.
+   */
+  function installedOptions() {
+    const options = [];
+    const seen = new Set();
+    for (const doc of accessibleDocuments()) {
+      for (const checkbox of doc.querySelectorAll('input[type="checkbox"]')) {
+        if (!checkbox.checked || checkbox.closest(OWN_UI_SELECTOR)) {
+          continue;
+        }
+        const row = rowOf(checkbox);
+        if (!row || row.querySelectorAll('input[type="checkbox"]').length > 2 || !INSTALLED_CATEGORY.test(row.textContent || '')) {
+          continue;
+        }
+        // The description is the longest text box in the row (the other one is the short Weight number)
+        const description = [...row.querySelectorAll('input[type="text"], input:not([type]), textarea')]
+          .map((field) => String(field.value || '').replace(/\s+/g, ' ').trim())
+          .sort((a, b) => b.length - a.length)[0] || '';
+        if (description.length < 3 || seen.has(description.toLowerCase())) {
+          continue;
+        }
+        seen.add(description.toLowerCase());
+        const code = [...row.querySelectorAll('td, th, span, div')]
+          .map((cell) => (cell.children.length ? '' : (cell.textContent || '').trim()))
+          .find((text) => /^[A-Z0-9]{2,6}$/.test(text)) || '';
+        options.push(`${code ? `${code}: ` : ''}${description}`.slice(0, MAX_OPTION_CHARS));
+        if (options.length >= MAX_OPTIONS) {
+          return options;
+        }
+      }
+    }
+    return options;
+  }
+
+  /** Whether the page shows this vehicle as new: its heading ("New 2027 Ram 1500 Lone Star") or its Type field */
+  function isNewVehicle(vehicle) {
+    const heading = new RegExp(`\\bnew\\s+${vehicle.year}\\s+${vehicle.make.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i');
+    return accessibleDocuments().some((doc) => {
+      if (heading.test((doc.body?.innerText || '').slice(0, 20000))) {
+        return true;
+      }
+      return [...doc.querySelectorAll('select')].some((select) => {
+        const texts = [...select.options].map((option) => option.text.trim().toLowerCase());
+        return texts.includes('new') && texts.includes('used') && select.selectedOptions[0]?.text.trim().toLowerCase() === 'new';
+      });
+    });
+  }
+
+  /** Redo the lookup with the options, once a new vehicle's Installed Options tab has been opened */
+  function checkWaitingForOptions() {
+    if (!waitingForOptions || !panel) {
+      waitingForOptions = null;
+      return;
+    }
+    if (installedOptions().length) {
+      const lookup = waitingForOptions;
+      waitingForOptions = null;
+      start(lookup);
+    }
+  }
+
   /* ---------- panel ---------- */
 
   function el(tag, className, text) {
@@ -224,6 +311,7 @@
   function closePanel() {
     runId++;
     shownText = '';
+    waitingForOptions = null;
     panel?.remove();
     panel = null;
   }
@@ -298,8 +386,14 @@
     }
   }
 
-  function showFeatures(body, result) {
+  /**
+   * options: the installed options that were sent with the lookup; isNew: the page shows a new vehicle.
+   * A new vehicle without options gets a line saying how to include them.
+   */
+  function showFeatures(body, result, { options = [], isNew = false } = {}) {
     body.querySelector('.aai-hn-status')?.remove();
+    const withOptions = options.length > 0;
+    const fromOptions = new Set((result.installed || []).map((feature) => feature.toLowerCase()));
 
     const trimText = {
       selection: `Trim: ${result.trim} (from your selection)`,
@@ -309,17 +403,34 @@
     body.appendChild(el('div', result.trim ? 'aai-hn-trim' : 'aai-hn-trim aai-hn-warn', trimText));
 
     if (result.features.length === 0) {
-      body.appendChild(el('div', 'aai-hn-empty', 'Nothing from the feature list is standard on this trim.'));
+      body.appendChild(el('div', 'aai-hn-empty', withOptions
+        ? 'Nothing from the feature list is standard on this trim or in its installed options.'
+        : 'Nothing from the feature list is standard on this trim.'));
     } else {
-      body.appendChild(el('div', 'aai-hn-label', 'Standard features, by priority'));
+      body.appendChild(el('div', 'aai-hn-label', withOptions ? 'Key features, by priority' : 'Standard features, by priority'));
       const list = el('ol', 'aai-hn-list');
-      result.features.forEach((feature) => list.appendChild(el('li', '', feature)));
+      result.features.forEach((feature) => {
+        const item = el('li', '', feature);
+        if (fromOptions.has(feature.toLowerCase())) {
+          item.appendChild(el('span', 'aai-hn-tag', 'option'));
+        }
+        list.appendChild(item);
+      });
       body.appendChild(list);
     }
     if (result.note) {
       body.appendChild(el('div', 'aai-hn-note', result.note));
     }
-    body.appendChild(el('div', 'aai-hn-fineprint', 'From Edmunds\' list for the trim. Options and packages added to this vehicle aren\'t included.'));
+    if (withOptions) {
+      body.appendChild(el('div', 'aai-hn-fineprint',
+        `From Edmunds' list for the trim, plus this vehicle's ${options.length} installed option${options.length === 1 ? '' : 's'} in HomeNet. ` +
+        'Features marked "option" come from those.'));
+    } else if (isNew) {
+      body.appendChild(el('div', 'aai-hn-hint',
+        'New vehicle: open Equipment, then Installed Options, and this list will update to include its options and packages.'));
+    } else {
+      body.appendChild(el('div', 'aai-hn-fineprint', 'From Edmunds\' list for the trim. Options and packages added to this vehicle aren\'t included.'));
+    }
 
     if (result.features.length) {
       const copy = el('button', 'aai-hn-btn aai-hn-primary', 'Copy list');
@@ -339,25 +450,38 @@
 
   /* ---------- the lookup ---------- */
 
-  async function start() {
-    const active = getActiveSelection();
-    const vehicle = active && active.text.length <= MAX_SELECTION_CHARS ? aaiParseVehicle(active.text) : null;
+  /**
+   * Look up the selected vehicle. again: an earlier lookup ({ text, vehicle, pageText }) to redo now that the
+   * vehicle's installed options can be read (the selection is gone by then).
+   */
+  async function start(again = null) {
+    const active = again ? null : getActiveSelection();
+    const vehicle = again?.vehicle || (active && active.text.length <= MAX_SELECTION_CHARS ? aaiParseVehicle(active.text) : null);
     if (!vehicle) {
       const body = openPanel('Select a vehicle');
       showError(body, 'Select the vehicle\'s year, make and model first, for example "2019 Toyota Corolla LE".');
       return;
     }
-    const pageText = pageTextNear(active);
+    const text = again?.text || active.text;
+    const pageText = again?.pageText || pageTextNear(active);
+    // Options and packages only count on a new vehicle
+    const isNew = isNewVehicle(vehicle);
+    const options = isNew ? installedOptions() : [];
     const body = openPanel(`${vehicle.year} ${vehicle.make} ${vehicle.words.join(' ')}`);
-    shownText = active.text;
+    shownText = text;
     const id = runId;
     const stale = () => id !== runId;
+    const show = (result) => {
+      showFeatures(body, result, { options, isNew });
+      waitingForOptions = isNew && !options.length ? { text, vehicle, pageText } : null;
+    };
 
-    const known = remembered.get(active.text);
+    const rememberedKey = JSON.stringify([text, options]);
+    const known = remembered.get(rememberedKey);
     if (known) {
       setTitle(`${vehicle.year} ${vehicle.make} ${known.edmunds.model}`);
       body.appendChild(linkBlock(known.edmunds.url));
-      showFeatures(body, known.result);
+      show(known.result);
       return;
     }
 
@@ -380,8 +504,8 @@
         if (!body.querySelector('.aai-hn-linkblock')) {
           body.appendChild(linkBlock(edmunds.url));
         }
-        showFeatures(body, result);
-        remembered.set(active.text, { edmunds: { model: edmunds.model, url: edmunds.url }, result });
+        show(result);
+        remembered.set(rememberedKey, { edmunds: { model: edmunds.model, url: edmunds.url }, result });
         if (remembered.size > MAX_REMEMBERED) {
           remembered.delete(remembered.keys().next().value);
         }
@@ -389,8 +513,9 @@
       const askServer = (edmunds, extra) => send({
         action: 'vehicleFeatures',
         vehicle: { year: vehicle.year, make: vehicle.make, model: edmunds.model, trim: edmunds.trim },
-        selection: active.text,
+        selection: text,
         pageText,
+        installedOptions: options,
         edmundsUrl: edmunds.url,
         rooftopId: status.lastStoreId,
         ...extra
@@ -452,7 +577,10 @@
 
   watchDocument(document);
   scanFrames();
-  setInterval(scanFrames, FRAME_SCAN_INTERVAL_MS);
+  setInterval(() => {
+    scanFrames();
+    checkWaitingForOptions();
+  }, FRAME_SCAN_INTERVAL_MS);
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && panel) {
