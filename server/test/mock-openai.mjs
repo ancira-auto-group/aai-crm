@@ -27,8 +27,8 @@ http.createServer((req, res) => {
     if (system.includes('Reply with a JSON object only')) {
       // With installed options: one feature from an option, and one "installed" name that isn't in the list
       reply = system.includes('# Installed options and packages')
-        ? '{"trim": "LE", "trimSource": "page", "features": ["Tow Package", "CarPlay"], "installed": ["tow package", "Sunroof"], "note": ""}'
-        : '{"trim": "LE", "trimSource": "page", "features": ["CarPlay", "Adaptive Cruise", "carplay", "Backup Camera"], "note": ""}';
+        ? '{"trim": "LE", "trimSource": "selection", "features": ["Tow Package", "CarPlay"], "installed": ["tow package", "Sunroof"], "note": ""}'
+        : '{"trim": "LE", "trimSource": "selection", "features": ["CarPlay", "Adaptive Cruise", "carplay", "Backup Camera"], "note": ""}';
     }
     for (const word of reply.split(' ')) {
       res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: `${word} ` } }] })}\n\n`);

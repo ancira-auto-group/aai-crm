@@ -512,8 +512,6 @@ const HANDLERS = {
         model: String(request.vehicle?.model || '').slice(0, 80),
         trim: String(request.vehicle?.trim || '').slice(0, 120)
       },
-      selection: String(request.selection || '').slice(0, 300),
-      pageText: String(request.pageText || '').slice(0, 12000),
       installedOptions: (Array.isArray(request.installedOptions) ? request.installedOptions : [])
         .slice(0, 60).map((option) => String(option).slice(0, 300)),
       edmundsUrl: String(request.edmundsUrl || ''),

@@ -32,11 +32,11 @@ At stores where it's turned on, Dwight's own texts and emails in VinSolutions sh
 On a vehicle page in HomeNet IOL (homenetiol.com), select the vehicle's year, make and model, for example `2021 Chevrolet Silverado 1500 LT`. A panel opens by itself in the top right (**Alt+Shift+F** opens it again for the current selection) and shows:
 
 - the link to the **Edmunds trims page** for that year, make and model
-- the **trim** it used: the one you selected, or the one it read from the page if you selected only the year, make and model
+- the **trim** it used: the one you selected or entered when the panel asked
 - up to 8 **features that are standard on that trim**, in your dealership's priority order, with **Copy list**
 - on a **new vehicle**, the options and packages checked on **Equipment > Installed Options** count too, marked **option** in the list. HomeNet loads that tab only when it's opened: open it and the list updates by itself
 
-Use the list to pick the Vehicle Badge overlay. On a used vehicle it covers what Edmunds lists as standard on the trim; options and packages added to that vehicle aren't included, so check the vehicle for those. If the trim can't be identified, the panel says so and lists only what every trim has.
+Use the list to pick the Vehicle Badge overlay. On a used vehicle it covers what Edmunds lists as standard on the trim; options and packages added to that vehicle aren't included, so check the vehicle for those. If the trim can't be identified, the panel asks you for it. The lookup sends structured vehicle details and the checked installed options, not the raw selection, surrounding HomeNet page text, or unrelated form fields.
 
 Forgot your password? Ask your administrator to reset it.
 
