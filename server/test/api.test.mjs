@@ -295,17 +295,17 @@ test('English previews: translated, costed, but not counted as requests', async 
 test('vehicle features: picked from the Edmunds page with the features prompt, counted as a request', async () => {
   const before = (await api('/api/admin/usage', { token: state.admin })).data;
   const body = {
-    vehicle: { year: 2019, make: 'Toyota', model: 'Corolla', trim: '' },
-    selection: '2019 Toyota Corolla',
-    pageText: 'Stock 12345 Trim: LE',
+    vehicle: { year: 2019, make: 'Toyota', model: 'Corolla', trim: 'LE' },
     edmundsUrl: 'https://www.edmunds.com/toyota/corolla/2019/trims/',
     edmundsText: 'LE 4dr Sedan: Apple CarPlay, adaptive cruise control',
     rooftopId: state.nis
   };
-  const result = await api('/api/features', { token: state.multi.token, body, headers: VERSION });
+  const result = await api('/api/features', { token: state.multi.token, body: {
+    ...body, selection: 'LEGACY_SELECTION_SENTINEL', pageText: 'LEGACY_PAGE_SENTINEL'
+  }, headers: VERSION });
   assert.equal(result.status, 200, JSON.stringify(result.data));
   assert.equal(result.data.trim, 'LE');
-  assert.equal(result.data.trimSource, 'page');
+  assert.equal(result.data.trimSource, 'selection');
   assert.deepEqual(result.data.features, ['CarPlay', 'Adaptive Cruise', 'Backup Camera']);
   assert.ok(result.data.requestId);
 
@@ -314,7 +314,8 @@ test('vehicle features: picked from the Edmunds page with the features prompt, c
   assert.match(ai.messages[0].content, /Reply with a JSON object only/);
   assert.equal(result.data.cached, false);
   assert.match(ai.messages[1].content, /Year: 2019\nMake: Toyota\nModel: Corolla/);
-  assert.match(ai.messages[1].content, /Trim: LE/);
+  assert.match(ai.messages[1].content, /Requested trim: LE/);
+  assert.doesNotMatch(ai.messages[1].content, /LEGACY_SELECTION_SENTINEL|LEGACY_PAGE_SENTINEL/);
   assert.match(ai.messages[1].content, /adaptive cruise control/);
 
   const row = await waitFor(async () => (await sql`
@@ -339,18 +340,18 @@ test('vehicle features: picked from the Edmunds page with the features prompt, c
   const { edmundsText, ...withoutEdmunds } = body;
   const hit = await api('/api/features', { token: state.multi.token, body: { ...withoutEdmunds, cacheOnly: true }, headers: VERSION });
   assert.equal(hit.data.cached, true);
-  const miss = await api('/api/features', { token: state.multi.token, body: { ...withoutEdmunds, pageText: 'Trim: XSE', cacheOnly: true }, headers: VERSION });
+  const miss = await api('/api/features', { token: state.multi.token, body: { ...withoutEdmunds, vehicle: { ...body.vehicle, trim: 'XSE' }, cacheOnly: true }, headers: VERSION });
   assert.deepEqual(miss.data, { miss: true });
-  // A selected trim shares one answer across pages
-  const le = { ...body, vehicle: { ...body.vehicle, trim: 'LE' }, selection: '2019 Toyota Corolla LE' };
-  assert.equal((await api('/api/features', { token: state.multi.token, body: le, headers: VERSION })).data.cached, false);
-  await waitFor(async () => (await sql`SELECT count(*)::int AS n FROM feature_cache`)[0].n === 2);
-  assert.equal((await api('/api/features', { token: state.multi.token, body: { ...le, pageText: 'another vehicle' }, headers: VERSION })).data.cached, true);
+  // Legacy page text must neither affect the key nor trigger another AI call.
+  assert.equal((await api('/api/features', { token: state.multi.token,
+    body: { ...body, pageText: 'UNRELATED_CACHE_SENTINEL', selection: 'OTHER_SELECTION_SENTINEL' },
+    headers: VERSION })).data.cached, true);
+  assert.equal((await lastAiRequest()).messages[1].content, 'hola marker');
   const variants = await waitFor(async () => {
     const rows = await sql`SELECT variant, count(*)::int AS n FROM usage_events WHERE mode = 'features' GROUP BY variant ORDER BY variant`;
-    return rows.reduce((sum, r) => sum + r.n, 0) === 5 && rows;
+    return rows.reduce((sum, r) => sum + r.n, 0) === 4 && rows;
   });
-  assert.deepEqual(variants.map((r) => [r.variant, r.n]), [['ai', 2], ['cached', 3]]);
+  assert.deepEqual(variants.map((r) => [r.variant, r.n]), [['ai', 1], ['cached', 3]]);
 
   // A new vehicle's installed options: sent to the AI, which may count them; remembered per set of options
   const equipped = { ...body, installedOptions: ['AHC: TRAILER TOW GROUP -inc: Class IV Hitch', ' RC3: 9 AMPLIFIED SPEAKERS ', 'rc3: 9 amplified speakers', 7] };
@@ -362,7 +363,7 @@ test('vehicle features: picked from the Edmunds page with the features prompt, c
   const optionedAi = await lastAiRequest();
   assert.match(optionedAi.messages[0].content, /# Installed options and packages/);
   assert.match(optionedAi.messages[1].content, /# Installed options and packages \(on this exact vehicle\)\n- AHC: TRAILER TOW GROUP -inc: Class IV Hitch\n- RC3: 9 AMPLIFIED SPEAKERS\n\n/);
-  await waitFor(async () => (await sql`SELECT count(*)::int AS n FROM feature_cache`)[0].n === 3);
+  await waitFor(async () => (await sql`SELECT count(*)::int AS n FROM feature_cache`)[0].n === 2);
   const sameOptions = { ...equipped, installedOptions: [...equipped.installedOptions].reverse() };
   assert.equal((await api('/api/features', { token: state.multi.token, body: sameOptions, headers: VERSION })).data.cached, true);
   const otherOptions = await api('/api/features', { token: state.multi.token, body: { ...withoutEdmunds, installedOptions: ['GWA: SUNROOF'], cacheOnly: true }, headers: VERSION });

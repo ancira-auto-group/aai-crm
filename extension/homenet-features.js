@@ -12,14 +12,11 @@
   const SELECTION_DEBOUNCE_MS = 100; // Only runs once a selection is finished, so this can be short
   const FRAME_SCAN_INTERVAL_MS = 1500;
   const MAX_SELECTION_CHARS = 120; // A year, make, model and trim; longer selections are something else
-  const NEARBY_TEXT_CHARS = 6000; // Text around the selection sent to find the trim
-  const FIELD_TEXT_CHARS = 5000; // The page's filled-in form fields (Trim: LE ...) sent for the same reason
   const OWN_UI_SELECTOR = '.aai-hn-panel';
   const MAX_REMEMBERED = 50; // Results kept for this page, so selecting a vehicle again doesn't ask twice
   const MAX_OPTIONS = 60; // Installed options sent with a new vehicle (same limit as the server)
   const MAX_OPTION_CHARS = 300;
-  const INSTALLED_CATEGORY = /inst\.?\s*option/i; // The Category column of an installed-option row: "Inst.Option"
-  const SKIPPED_INPUT_TYPES = new Set(['hidden', 'password', 'file', 'button', 'submit', 'reset', 'image']);
+  const INSTALLED_CATEGORY = /^inst\.?\s*option$/i; // The Category column of an installed-option row: "Inst.Option"
 
   let selectionTimeout = null;
   let panel = null;
@@ -157,64 +154,7 @@
     start();
   }
 
-  /* ---------- what the page says about the vehicle ---------- */
-
-  function labelFor(el) {
-    const text = el.labels?.[0]?.innerText || el.getAttribute('aria-label') || el.placeholder || el.name || el.id || '';
-    return text.replace(/\s+/g, ' ').trim().slice(0, 60);
-  }
-
-  /** Filled-in form fields as "Label: value" lines. A vehicle page is mostly a form, and page text leaves field values out. */
-  function fieldLines(doc) {
-    const lines = [];
-    let length = 0;
-    for (const el of doc.querySelectorAll('input, select, textarea')) {
-      const type = (el.getAttribute('type') || '').toLowerCase();
-      if (SKIPPED_INPUT_TYPES.has(type)) {
-        continue;
-      }
-      let value;
-      if (el.tagName === 'SELECT') {
-        value = [...el.selectedOptions].map((option) => option.text.trim()).filter(Boolean).join(', ');
-      } else if (type === 'checkbox' || type === 'radio') {
-        value = el.checked ? 'yes' : '';
-      } else {
-        value = el.value;
-      }
-      value = String(value || '').replace(/\s+/g, ' ').trim().slice(0, 120);
-      const label = labelFor(el);
-      if (!value || !label) {
-        continue;
-      }
-      const line = `${label}: ${value}`;
-      length += line.length + 1;
-      if (length > FIELD_TEXT_CHARS) {
-        break;
-      }
-      lines.push(line);
-    }
-    return lines;
-  }
-
-  /**
-   * Text for the AI to find the trim in when it wasn't selected: what's written around the selection
-   * (the vehicle's own block, when the page lists several), then the page's filled-in fields.
-   */
-  function pageTextNear(active) {
-    let container = active.anchor;
-    while (container?.parentElement && (container.parentElement.innerText || '').length <= NEARBY_TEXT_CHARS) {
-      container = container.parentElement;
-    }
-    const nearby = (container?.innerText || '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim().slice(0, NEARBY_TEXT_CHARS);
-    const fields = fieldLines(active.doc);
-    return [
-      document.title && `Page title: ${document.title}`,
-      nearby && `Text around the selection:\n${nearby}`,
-      fields.length && `Form fields on the page:\n${fields.join('\n')}`
-    ].filter(Boolean).join('\n\n');
-  }
-
-  /* ---------- a new vehicle's installed options ---------- */
+  /* ---------- vehicle-specific fields ---------- */
 
   /** The table row (or closest thing to one) a checkbox belongs to */
   function rowOf(checkbox) {
@@ -245,13 +185,20 @@
           continue;
         }
         const row = rowOf(checkbox);
-        if (!row || row.querySelectorAll('input[type="checkbox"]').length > 2 || !INSTALLED_CATEGORY.test(row.textContent || '')) {
+        if (!row || row.querySelectorAll('input[type="checkbox"]').length > 2 || ![...row.querySelectorAll('td, [role="cell"]')].some((cell) =>
+            INSTALLED_CATEGORY.test((cell.textContent || '').trim()))) {
           continue;
         }
-        // The description is the longest text box in the row (the other one is the short Weight number)
-        const description = [...row.querySelectorAll('input[type="text"], input:not([type]), textarea')]
-          .map((field) => String(field.value || '').replace(/\s+/g, ' ').trim())
-          .sort((a, b) => b.length - a.length)[0] || '';
+        const fields = [...row.querySelectorAll('input[type="text"], input:not([type]), textarea')];
+        const labeled = fields.filter((field) => [...(field.labels || [])].some((label) =>
+          /^(option |package )?description$/i.test(label.textContent.trim())) ||
+          [field.getAttribute('aria-label'), field.title].some((label) =>
+            /^(option |package )?description$/i.test((label || '').trim())));
+        const value = (field) => String(field.value || '').replace(/\s+/g, ' ').trim();
+        const fallback = fields.map(value).filter((text) => /[a-z]{3}/i.test(text));
+        // An ambiguous row is not permission to send each field or guess which one is the description.
+        const description = labeled.length === 1 ? value(labeled[0]) :
+          labeled.length === 0 && fallback.length === 1 ? fallback[0] : '';
         if (description.length < 3 || seen.has(description.toLowerCase())) {
           continue;
         }
@@ -396,8 +343,7 @@
     const fromOptions = new Set((result.installed || []).map((feature) => feature.toLowerCase()));
 
     const trimText = {
-      selection: `Trim: ${result.trim} (from your selection)`,
-      page: `Trim: ${result.trim} (read from this page)`
+      selection: `Trim: ${result.trim}`
     }[result.trim ? result.trimSource : 'unknown'] ||
       (result.trim ? `Trim: ${result.trim}` : 'Trim not identified: these are standard on every trim');
     body.appendChild(el('div', result.trim ? 'aai-hn-trim' : 'aai-hn-trim aai-hn-warn', trimText));
@@ -450,9 +396,39 @@
 
   /* ---------- the lookup ---------- */
 
+  function askForTrim(body, edmunds, lookup, suggested = '') {
+    body.querySelector('.aai-hn-status')?.remove();
+    if (edmunds.url && !body.querySelector('.aai-hn-linkblock')) {
+      body.appendChild(linkBlock(edmunds.url));
+    }
+    const form = el('form', 'aai-hn-trim-form');
+    const label = el('label', 'aai-hn-note', 'Enter the vehicle trim (for example, SL or Rock Creek)');
+    const input = el('input', 'aai-hn-trim-input');
+    input.type = 'text';
+    input.maxLength = 80;
+    input.required = true;
+    input.value = suggested;
+    input.autocomplete = 'off';
+    label.appendChild(input);
+    const button = el('button', 'aai-hn-btn aai-hn-primary', 'Look up this trim');
+    button.type = 'submit';
+    form.append(label, button);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const trim = input.value.trim();
+      if (!trim) {
+        input.focus();
+        return;
+      }
+      start({ ...lookup, trim });
+    });
+    body.appendChild(form);
+    input.focus();
+  }
+
   /**
-   * Look up the selected vehicle. again: an earlier lookup ({ text, vehicle, pageText }) to redo now that the
-   * vehicle's installed options can be read (the selection is gone by then).
+   * Look up the selected vehicle. Reuse only the same selection locally when the
+   * its installed options become available or the user enters a trim.
    */
   async function start(again = null) {
     const active = again ? null : getActiveSelection();
@@ -463,7 +439,7 @@
       return;
     }
     const text = again?.text || active.text;
-    const pageText = again?.pageText || pageTextNear(active);
+    const trim = again?.trim || '';
     // Options and packages only count on a new vehicle
     const isNew = isNewVehicle(vehicle);
     const options = isNew ? installedOptions() : [];
@@ -473,10 +449,10 @@
     const stale = () => id !== runId;
     const show = (result) => {
       showFeatures(body, result, { options, isNew });
-      waitingForOptions = isNew && !options.length ? { text, vehicle, pageText } : null;
+      waitingForOptions = isNew && !options.length ? { text, vehicle, trim } : null;
     };
 
-    const rememberedKey = JSON.stringify([text, options]);
+    const rememberedKey = JSON.stringify([text, trim, options]);
     const known = remembered.get(rememberedKey);
     if (known) {
       setTitle(`${vehicle.year} ${vehicle.make} ${known.edmunds.model}`);
@@ -512,9 +488,7 @@
       };
       const askServer = (edmunds, extra) => send({
         action: 'vehicleFeatures',
-        vehicle: { year: vehicle.year, make: vehicle.make, model: edmunds.model, trim: edmunds.trim },
-        selection: text,
-        pageText,
+        vehicle: { year: vehicle.year, make: vehicle.make, model: edmunds.model, trim: trim || edmunds.trim },
         installedOptions: options,
         edmundsUrl: edmunds.url,
         rooftopId: status.lastStoreId,
@@ -527,12 +501,12 @@
       if (stale()) {
         return;
       }
-      if (knownPage?.found) {
+      if (knownPage?.found && (trim || knownPage.trim)) {
         const quick = await askServer(knownPage, { cacheOnly: true }).catch(() => null);
         if (stale()) {
           return;
         }
-        if (quick && !quick.miss) {
+        if (quick?.trim && quick.trimSource === 'selection') {
           finish(knownPage, quick);
           return;
         }
@@ -560,10 +534,19 @@
       }
 
       setTitle(`${vehicle.year} ${vehicle.make} ${edmunds.model}`);
+      if (!trim && !edmunds.trim) {
+        askForTrim(body, edmunds, { text, vehicle });
+        return;
+      }
       body.append(linkBlock(edmunds.url), statusRow('Reading the trims and picking features…'));
 
       const result = await askServer(edmunds, { edmundsText: edmunds.text });
       if (stale()) {
+        return;
+      }
+      if (!result.trim || result.trimSource === 'unknown') {
+        body.appendChild(el('p', 'aai-hn-note', 'That trim could not be matched. Check the trim and try again.'));
+        askForTrim(body, edmunds, { text, vehicle }, trim || edmunds.trim);
         return;
       }
       finish(edmunds, result);

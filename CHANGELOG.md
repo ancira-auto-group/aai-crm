@@ -4,6 +4,11 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
+## [3.9.3] - 2026-12-17
+
+- HomeNet vehicle features no longer send surrounding page text, unrelated form values, or raw highlighted text. The panel asks for the trim if it is missing or cannot be matched.
+- The features endpoint ignores obsolete context fields and does not reuse results cached by earlier versions. Checked installed options still apply to new vehicles.
+
 ## [3.9.2] - 2026-12-16
 
 - Vehicle features: "Edmunds didn't let the extension read its page" although the link opened fine. When Edmunds refuses the extension's direct request, the page is read from a tab, and that read gave up too early. It now waits up to 12 seconds for the page to fill in (or for a browser check to pass), and reads the page's content even when a background tab hasn't drawn it
