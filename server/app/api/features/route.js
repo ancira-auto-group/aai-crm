@@ -30,12 +30,17 @@ Reply with a JSON object only, no other text:
 // Added for a vehicle whose installed options and packages were read from HomeNet (new vehicles).
 // It overrides the prompt's "standard only" rule for those options, and only for them.
 const INSTALLED_OPTIONS_RULES = `# Installed options and packages
-This vehicle's installed options and packages are listed under "Installed options and packages". They come from HomeNet and are on this exact vehicle, so they count as well as what is standard on the trim:
-- A feature from the list counts when it is standard on the trim OR an installed option or package provides it.
-- The names won't match the feature list: translate them (e.g. "Dual-Pane Panoramic Sunroof" is a panoramic roof, "Trailer Tow Group" is a tow package). A package's line may list what it includes after "-inc:"; those items count. If the Edmunds page describes what a named package contains, those contents count too.
-- Only count what an option's name or contents clearly say. A package name alone (e.g. "Level 2 Equipment") proves nothing unless its contents are given here or on the Edmunds page.
+This vehicle's installed options and packages are listed under "Installed options and packages". They come from HomeNet and are on this exact vehicle, so they count as well as what is standard on the trim. Work in two steps:
+1. First pick the features that are standard on the trim, exactly as you would with no options listed.
+2. Then add the features from the list that an installed option or package provides.
+Rules:
+- Options only ADD features. Never leave out a feature that is standard on the trim because options are listed.
+- Every name in "features" must be copied exactly from the feature list. Never invent a name, and never use an option's or package's own name ("Package - Bed Utility Group") unless that exact name is in the feature list.
+- The options' names won't match the feature list: translate what they provide (e.g. "Dual-Pane Panoramic Sunroof" is a panoramic roof, "Trailer Tow Group" is a tow package, a bed utility group with a spray-in bedliner is a bedliner). A package's line may list what it includes after "-inc:"; those items count. If the Edmunds page describes what a named package contains, those contents count too.
+- A package entry from the feature list (such as "Package - Technology Group") counts only when an installed package has that name. An installed package that is not in the feature list adds only the listed features its contents provide, or nothing.
+- Only count what an option's name or contents clearly say. A package name alone (e.g. "Level 2 Equipment") proves nothing about what's in it unless its contents are given here or on the Edmunds page.
 - Options on the Edmunds page that are NOT in the installed list still don't count.
-- Keep one list in priority order with the same limit, whether a feature is standard or from an option.
+- Then order the whole list by priority and apply the same limit, whether a feature is standard or from an option.
 Add "installed" to the JSON object: the names from "features" that this vehicle has only because of an installed option or package, e.g. "installed": ["Tow Package"]. Use [] when there are none.`;
 
 /** https://www.edmunds.com/... only */

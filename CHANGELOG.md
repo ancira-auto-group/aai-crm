@@ -4,6 +4,10 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
+## [3.9.4] - 2026-12-18
+
+- Vehicle features on a new vehicle: with its installed options, a 2027 Ram 1500 lost its standard features (CarPlay, Blind Spot Monitor, Adaptive Cruise) from the list and gained package names that aren't on the feature list ("Package - Bed Utility Group"). The rules for options now say that options only add to the standard features, and that every name must come from the feature list: a package shows only when the list has that package, otherwise only the listed features it provides. Server only; answers remembered for vehicles with options start fresh
+
 ## [3.9.3] - 2026-12-18
 
 - Vehicle features: two panels on top of each other, one of them with "Selection is required". Two copies of the extension's script were running on the page (the extension updated while the page stayed open, or the extension installed twice). Now only the newest copy acts, and opening a panel removes any other
