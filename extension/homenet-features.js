@@ -21,6 +21,14 @@
   const INSTALLED_CATEGORY = /inst\.?\s*option/i; // The Category column of an installed-option row: "Inst.Option"
   const SKIPPED_INPUT_TYPES = new Set(['hidden', 'password', 'file', 'button', 'submit', 'reset', 'image']);
 
+  // Only one copy of this script may act on a page. A second one shows up when the extension is updated
+  // while the page stays open, or when two copies of the extension are installed; the newest takes over
+  // and the others go quiet, so there is never more than one panel or lookup.
+  const INSTANCE_ATTRIBUTE = 'data-aai-hn-instance';
+  const instanceId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  document.documentElement.setAttribute(INSTANCE_ATTRIBUTE, instanceId);
+  const retired = () => document.documentElement.getAttribute(INSTANCE_ATTRIBUTE) !== instanceId;
+
   let selectionTimeout = null;
   let panel = null;
   let shownText = ''; // The selection the open panel is for
@@ -150,6 +158,9 @@
 
   /** Open the panel by itself when the selection reads as a vehicle, once per selection */
   function checkSelection() {
+    if (retired()) {
+      return;
+    }
     const active = getActiveSelection();
     if (!active || active.text.length > MAX_SELECTION_CHARS || active.text === shownText || !aaiParseVehicle(active.text)) {
       return;
@@ -284,7 +295,7 @@
 
   /** Redo the lookup with the options, once a new vehicle's Installed Options tab has been opened */
   function checkWaitingForOptions() {
-    if (!waitingForOptions || !panel) {
+    if (retired() || !waitingForOptions || !panel) {
       waitingForOptions = null;
       return;
     }
@@ -319,6 +330,8 @@
   /** Open an empty panel titled with the vehicle; returns its body element */
   function openPanel(title) {
     closePanel();
+    // And any panel left behind by another copy of this script
+    document.querySelectorAll(OWN_UI_SELECTOR).forEach((old) => old.remove());
     panel = el('div', 'aai-hn-panel');
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', 'Vehicle features');
@@ -455,6 +468,9 @@
    * vehicle's installed options can be read (the selection is gone by then).
    */
   async function start(again = null) {
+    if (retired()) {
+      return;
+    }
     const active = again ? null : getActiveSelection();
     const vehicle = again?.vehicle || (active && active.text.length <= MAX_SELECTION_CHARS ? aaiParseVehicle(active.text) : null);
     if (!vehicle) {

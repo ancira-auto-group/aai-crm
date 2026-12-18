@@ -512,7 +512,9 @@ const HANDLERS = {
         model: String(request.vehicle?.model || '').slice(0, 80),
         trim: String(request.vehicle?.trim || '').slice(0, 120)
       },
-      selection: String(request.selection || '').slice(0, 300),
+      // Never empty: the server needs it, and the vehicle says the same thing
+      selection: String(request.selection || [request.vehicle?.year, request.vehicle?.make, request.vehicle?.model, request.vehicle?.trim]
+        .filter(Boolean).join(' ')).slice(0, 300),
       pageText: String(request.pageText || '').slice(0, 12000),
       installedOptions: (Array.isArray(request.installedOptions) ? request.installedOptions : [])
         .slice(0, 60).map((option) => String(option).slice(0, 300)),

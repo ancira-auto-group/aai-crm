@@ -375,6 +375,11 @@ test('vehicle features: picked from the Edmunds page with the features prompt, c
   assert.ok(prompts.find((p) => p.mode === 'features').content.includes('Rawr'));
 
   // Errors
+  // A missing selection is made up from the vehicle, not refused
+  const unselected = await api('/api/features', { token: state.multi.token, body: { ...body, selection: '', pageText: 'no selection' }, headers: VERSION });
+  assert.equal(unselected.status, 200, JSON.stringify(unselected.data));
+  assert.match((await lastAiRequest()).messages[1].content, /Selected text: 2019 Toyota Corolla\n/);
+
   const post = (changes, token = state.multi.token) => api('/api/features', { token, body: { ...body, ...changes }, headers: VERSION });
   assert.equal((await post({ edmundsUrl: 'https://evil.example.com/toyota/corolla/2019/trims/' })).status, 400);
   assert.equal((await post({ vehicle: { year: 'abcd', make: 'Toyota', model: 'Corolla' } })).status, 400);

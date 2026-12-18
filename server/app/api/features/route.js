@@ -161,7 +161,9 @@ export const POST = route(async (request) => {
   if (!/^\d{4}$/.test(vehicle.year)) {
     throw new HttpError(400, 'Invalid year');
   }
-  const selection = str(body.selection, { field: 'Selection', max: 300, required: true });
+  // The selected text helps the AI find the trim, but the vehicle is enough to go on: no error without it
+  const selection = str(typeof body.selection === 'string' ? body.selection.slice(0, 300) : '', { field: 'Selection', max: 300 }) ||
+    [vehicle.year, vehicle.make, vehicle.model, vehicle.trim].filter(Boolean).join(' ');
   const url = edmundsUrl(body.edmundsUrl);
   const cacheOnly = body.cacheOnly === true;
   const edmundsText = str(body.edmundsText, { field: 'Edmunds page', max: MAX_EDMUNDS_CHARS, required: !cacheOnly });
