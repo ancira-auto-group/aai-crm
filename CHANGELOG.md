@@ -4,6 +4,15 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
+## [3.9.5] - 2026-12-21
+
+- Vehicle features on a new vehicle: a 2027 Ram 1500 Big Horn with "Big Horn Level 2 Equipment" came back with an empty list
+  - Installed packages are matched to the feature list's packages by name, loosely: "BIG HORN LEVEL 2 EQUIPMENT" is Package - Level 2 Equipment Group. 3.9.4 had made this too strict
+  - The vehicle's own drivetrain in HomeNet (e.g. "Big Horn 4x4 Crew Cab") counts for 4x4 and All-Wheel Drive
+- When Edmunds is read from a tab, the extension takes the page's whole content and not only what is drawn: the drawn text was leaving out most of the trims' feature lists, which made lists short or empty
+- An answer with no features is no longer remembered, and ones remembered earlier are asked again
+- Each lookup's log line records the vehicle and the sizes of what was sent (Edmunds text, page text, number of options, features picked)
+
 ## [3.9.4] - 2026-12-18
 
 - Vehicle features on a new vehicle: with its installed options, a 2027 Ram 1500 lost its standard features (CarPlay, Blind Spot Monitor, Adaptive Cruise) from the list and gained package names that aren't on the feature list ("Package - Bed Utility Group"). The rules for options now say that options only add to the standard features, and that every name must come from the feature list: a package shows only when the list has that package, otherwise only the listed features it provides. Server only; answers remembered for vehicles with options start fresh

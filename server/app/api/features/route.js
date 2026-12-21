@@ -37,8 +37,10 @@ Rules:
 - Options only ADD features. Never leave out a feature that is standard on the trim because options are listed.
 - Every name in "features" must be copied exactly from the feature list. Never invent a name, and never use an option's or package's own name ("Package - Bed Utility Group") unless that exact name is in the feature list.
 - The options' names won't match the feature list: translate what they provide (e.g. "Dual-Pane Panoramic Sunroof" is a panoramic roof, "Trailer Tow Group" is a tow package, a bed utility group with a spray-in bedliner is a bedliner). A package's line may list what it includes after "-inc:"; those items count. If the Edmunds page describes what a named package contains, those contents count too.
-- A package entry from the feature list (such as "Package - Technology Group") counts only when an installed package has that name. An installed package that is not in the feature list adds only the listed features its contents provide, or nothing.
-- Only count what an option's name or contents clearly say. A package name alone (e.g. "Level 2 Equipment") proves nothing about what's in it unless its contents are given here or on the Edmunds page.
+- Package entries in the feature list (the ones named "Package - ..." or "... Package") are matched by name, loosely: an installed package counts as the list's package when the names agree apart from the trim or brand in front, upper or lower case, and the words "Package", "Group" or "Equipment". For example "BIG HORN LEVEL 2 EQUIPMENT" and "Level 2 Equipment Group" are both "Package - Level 2 Equipment Group"; "BED UTILITY GROUP -inc: ..." is "Package - Bed Utility Group". Keep "Level 1" and "Level 2", and "Plus" and not "Plus", apart. A matching installed package always goes in the list.
+- An installed package with no entry in the feature list adds only the listed features its contents provide, or nothing.
+- For features other than packages, only count what an option's name or contents clearly say; don't guess what is inside a package whose contents aren't given here or on the Edmunds page.
+- This vehicle's drivetrain is in the HomeNet page text (e.g. "Style Description: Big Horn 4x4 Crew Cab" or "4WD"): when it says 4x4/4WD or AWD, list 4x4 or All-Wheel Drive even if it isn't standard on the trim.
 - Options on the Edmunds page that are NOT in the installed list still don't count.
 - Then order the whole list by priority and apply the same limit, whether a feature is standard or from an option.
 Add "installed" to the JSON object: the names from "features" that this vehicle has only because of an installed option or package, e.g. "installed": ["Tow Package"]. Use [] when there are none.`;
@@ -117,7 +119,8 @@ async function cachedFeatures(key) {
       UPDATE feature_cache SET hits = hits + 1
       WHERE key = ${key}
       RETURNING result`;
-    return row?.result || null;
+    // An answer with no features isn't worth repeating: ask again (it was often a badly read Edmunds page)
+    return row?.result?.features?.length ? row.result : null;
   } catch (error) {
     console.error('Could not read the feature cache (run npm run migrate?)', error.message);
     return null;
@@ -181,7 +184,7 @@ export const POST = route(async (request) => {
   const prompt = await getPrompt('features');
 
   // Usage is written after the answer has been sent, so the database never delays it
-  const recordUsage = ({ status, usage = null, variant, firstTokenMs = null }) => {
+  const recordUsage = ({ status, usage = null, variant, firstTokenMs = null, picked = null }) => {
     const totalMs = Date.now() - startedAt;
     after(async () => {
       try {
@@ -199,8 +202,10 @@ export const POST = route(async (request) => {
       } catch (error) {
         console.error('Could not record feature lookup usage', error);
       }
+      // Sizes of what was sent, to tell a thin Edmunds read or unread options from a bad pick
       console.log(`features user=${user.id} model=${model} status=${status} ${variant} setup=${setupMs}ms ` +
-        `first_token=${firstTokenMs ?? '-'}ms total=${totalMs}ms`);
+        `first_token=${firstTokenMs ?? '-'}ms total=${totalMs}ms vehicle="${vehicle.year} ${vehicle.make} ${vehicle.model} ${vehicle.trim}" ` +
+        `edmunds=${edmundsText.length} page=${pageText.length} options=${options.length} picked=${picked ?? '-'}`);
     });
   };
 
@@ -208,7 +213,7 @@ export const POST = route(async (request) => {
   const remembered = await cachedFeatures(key);
   const setupMs = Date.now() - startedAt;
   if (remembered) {
-    recordUsage({ status: 'ok', variant: 'cached' });
+    recordUsage({ status: 'ok', variant: 'cached', picked: remembered.features.length });
     return json({ installed: [], ...remembered, requestId, cached: true });
   }
   if (cacheOnly) {
@@ -250,11 +255,16 @@ export const POST = route(async (request) => {
     recordUsage({ status, variant: 'ai', firstTokenMs });
     throw new HttpError(502, error.message);
   }
-  recordUsage({ status: 'ok', usage: result.usage, variant: 'ai', firstTokenMs });
-
-  const features = parseFeatures(result.text);
+  let features;
+  try {
+    features = parseFeatures(result.text);
+  } catch (error) {
+    recordUsage({ status: 'error', usage: result.usage, variant: 'ai', firstTokenMs });
+    throw error;
+  }
+  recordUsage({ status: 'ok', usage: result.usage, variant: 'ai', firstTokenMs, picked: features.features.length });
   // Only answers worth repeating: a trim was identified
-  if (features.trim && features.trimSource !== 'unknown') {
+  if (features.trim && features.trimSource !== 'unknown' && features.features.length) {
     after(() => rememberFeatures(key, url, features));
   }
   return json({ ...features, requestId, cached: false });
