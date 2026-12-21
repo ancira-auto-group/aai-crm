@@ -330,11 +330,11 @@ async function readEdmundsInTab(url) {
       }
       if (read) {
         read.text = String(read.text || '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
-        if (read.text.length < EDMUNDS_MIN_TEXT_CHARS) {
-          const fromHtml = aaiHtmlToText(read.html || '');
-          if (fromHtml.length > read.text.length) {
-            read.text = fromHtml;
-          }
+        // The page's own content says more than what is drawn: trims' feature lists sit in sections that are
+        // collapsed, or not drawn at all in a background tab. Use whichever is longer
+        const fromHtml = aaiHtmlToText(read.html || '');
+        if (fromHtml.length > read.text.length) {
+          read.text = fromHtml;
         }
         if (read.status === 404 || read.status === 410 || read.text.length >= EDMUNDS_MIN_TEXT_CHARS) {
           break;
