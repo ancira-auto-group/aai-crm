@@ -357,7 +357,8 @@ test('vehicle features: picked from the Edmunds page with the features prompt, c
   const optioned = await api('/api/features', { token: state.multi.token, body: equipped, headers: VERSION });
   assert.equal(optioned.status, 200, JSON.stringify(optioned.data));
   assert.equal(optioned.data.cached, false);
-  assert.deepEqual(optioned.data.features, ['Tow Package', 'CarPlay']);
+  // Sorted against the prompt's list whatever order the AI used
+  assert.deepEqual(optioned.data.features, ['CarPlay', 'Tow Package']);
   assert.deepEqual(optioned.data.installed, ['Tow Package']);
   const optionedAi = await lastAiRequest();
   assert.match(optionedAi.messages[0].content, /# Installed options and packages/);

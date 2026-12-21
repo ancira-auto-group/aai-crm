@@ -21,14 +21,14 @@ http.createServer((req, res) => {
       return res.end(JSON.stringify({ error: { message: 'Rate limit' } }));
     }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    // Vehicle features (asks for JSON): a fixed answer, with a duplicate to check clean-up
+    // Vehicle features (asks for JSON): a fixed answer: out of order, with a duplicate, a name that isn't on the list and a needless Hot
     const system = last.messages?.[0]?.content || '';
     let reply = `Mock reply from ${last.model}.`;
     if (system.includes('Reply with a JSON object only')) {
       // With installed options: one feature from an option, and one "installed" name that isn't in the list
       reply = system.includes('# Installed options and packages')
         ? '{"trim": "LE", "trimSource": "page", "features": ["Tow Package", "CarPlay"], "installed": ["tow package", "Sunroof"], "note": ""}'
-        : '{"trim": "LE", "trimSource": "page", "features": ["CarPlay", "Adaptive Cruise", "carplay", "Backup Camera"], "note": ""}';
+        : '{"trim": "LE", "trimSource": "page", "features": ["Backup Camera", "CarPlay", "Made Up Feature", "Adaptive Cruise", "carplay", "Hot"], "note": ""}';
     }
     for (const word of reply.split(' ')) {
       res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: `${word} ` } }] })}\n\n`);
