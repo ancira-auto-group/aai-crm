@@ -4,6 +4,16 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
+## [3.9.6] - 2026-12-21
+
+- Vehicle features: the server now sorts the list against the feature list on the Prompts tab and applies the limit itself, so the order no longer depends on the AI
+  - The AI is asked for every feature that applies; names that aren't on the list are dropped
+  - A 2027 Ram 1500 Laramie with "Laramie Level 2 Equipment Group" came back without the package: installed packages are now also matched to the list's packages by name on the server ("LARAMIE LEVEL 2 EQUIPMENT GROUP" is Package - Level 2 Equipment Group), whatever the AI answers
+  - Seats - Heated and Seats - Cooled together become Seats - Heated & Cooled; Sunroof isn't listed with Sunroof - Pano; Hot is dropped when anything else applies
+  - With installed options, standard features were sometimes left out (CarPlay on the Laramie): the AI no longer has to fit the limit, and is told to keep them
+- Answers remembered by earlier versions are asked again
+- Server only: the extension is unchanged apart from its version number
+
 ## [3.9.5] - 2026-12-21
 
 - Vehicle features on a new vehicle: a 2027 Ram 1500 Big Horn with "Big Horn Level 2 Equipment" came back with an empty list
