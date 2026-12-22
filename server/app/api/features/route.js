@@ -189,7 +189,7 @@ const DRIVE_LABELS = { awd: 'all-wheel drive (AWD)', '4wd': 'four-wheel drive (4
  * on the AI. Names not in the list are dropped; installed packages the AI missed are added. Rawr goes last and
  * doesn't count toward the limit; Hot only stays when nothing else applies.
  */
-function arrange(answer, prompt, options, drive) {
+function arrange(answer, prompt, options, drive, standard = []) {
   const list = featureList(prompt);
   if (!list.length) {
     return { ...answer, features: answer.features.slice(0, DEFAULT_LIMIT + 1) };
@@ -197,6 +197,11 @@ function arrange(answer, prompt, options, drive) {
   const index = new Map(list.map((name, i) => [name.toLowerCase(), i]));
   const fromOptions = new Set(answer.installed.map((f) => f.toLowerCase()));
   const picked = new Set(answer.features.map((f) => f.toLowerCase()).filter((f) => index.has(f)));
+  // What the trim has as standard stays, whatever the AI answered once it also had the options to go through
+  for (const name of standard.map((f) => f.toLowerCase()).filter((f) => index.has(f))) {
+    picked.add(name);
+    fromOptions.delete(name);
+  }
   for (const name of installedPackages(list, options)) {
     picked.add(name.toLowerCase());
     fromOptions.add(name.toLowerCase());
@@ -224,6 +229,12 @@ function arrange(answer, prompt, options, drive) {
   merge('seats - heated & cooled', ['seats - heated', 'seats - cooled']);
   if (picked.has('sunroof - pano')) {
     picked.delete('sunroof');
+  }
+  if (picked.has('seats - leather')) {
+    picked.delete('seats - leather synthetic');
+  }
+  if (picked.has('propilot assist')) {
+    ['adaptive cruise', 'lane keep assist', 'steering assist'].forEach((name) => picked.delete(name));
   }
   const rawr = picked.delete('rawr');
   if (picked.size > 1 || rawr) {
@@ -361,12 +372,17 @@ export const POST = route(async (request) => {
       // Sizes of what was sent, to tell a thin Edmunds read or unread options from a bad pick
       console.log(`features user=${user.id} model=${model} status=${status} ${variant} setup=${setupMs}ms ` +
         `first_token=${firstTokenMs ?? '-'}ms total=${totalMs}ms vehicle="${vehicle.year} ${vehicle.make} ${vehicle.model} ${vehicle.trim}" ` +
-        `edmunds=${edmundsText.length} page=${pageText.length} options=${options.length} drive=${drive.kind || '-'}${drive.kind && !drive.sure ? '?' : ''} picked=${picked ?? '-'}`);
+        `edmunds=${edmundsText.length} page=${pageText.length} options=${options.length} named="${namedOnEdmunds}" drive=${drive.kind || '-'}${drive.kind && !drive.sure ? '?' : ''} picked=${picked ?? '-'}`);
     });
   };
 
   const drive = drivetrain(selection, pageText);
   const key = cacheKey(url, vehicle, pageText, prompt, options, drive);
+  // For the log: the list's features Edmunds names word for word anywhere on the page (any trim), to tell a
+  // feature the page doesn't mention from one the AI passed over
+  const edmundsWords = edmundsText.toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+  const namedOnEdmunds = featureList(prompt)
+    .filter((name) => edmundsWords.includes(name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim())).join(', ');
   const remembered = await cachedFeatures(key);
   const setupMs = Date.now() - startedAt;
   if (remembered) {
@@ -377,35 +393,44 @@ export const POST = route(async (request) => {
     return json({ miss: true });
   }
 
-  const messages = [
-    { role: 'system', content: [prompt, OUTPUT_FORMAT, featureList(prompt).length ? ALL_FEATURES : '', options.length ? INSTALLED_OPTIONS_RULES : '']
-      .filter(Boolean).join('\n\n') },
+  const messagesFor = (withOptions) => [
+    {
+      role: 'system',
+      content: [prompt, OUTPUT_FORMAT, featureList(prompt).length ? ALL_FEATURES : '', withOptions.length ? INSTALLED_OPTIONS_RULES : '']
+        .filter(Boolean).join('\n\n')
+    },
     {
       role: 'user',
       content: `# Vehicle\nSelected text: ${selection}\nYear: ${vehicle.year}\nMake: ${vehicle.make}\nModel: ${vehicle.model}\n` +
         `Trim words in the selection: ${vehicle.trim || '(none)'}\n` +
         (drive.kind ? `Drivetrain of this exact vehicle (from HomeNet): ${DRIVE_LABELS[drive.kind]}\n` : '') + '\n' +
         `# HomeNet vehicle page\n${pageText || '(not available)'}\n\n` +
-        (options.length ? `# Installed options and packages (on this exact vehicle)\n${options.map((o) => `- ${o}`).join('\n')}\n\n` : '') +
+        (withOptions.length ? `# Installed options and packages (on this exact vehicle)\n${withOptions.map((o) => `- ${o}`).join('\n')}\n\n` : '') +
         `# Edmunds trims page (${url})\n${edmundsText}`
     }
   ];
-
-  let result = null;
   let firstTokenMs = null;
+  // No JSON mode: the reply format above is enough (parseFeatures tolerates stray text), and it's faster
+  const ask = (withOptions) => streamChat({
+    model,
+    messages: messagesFor(withOptions),
+    signal: request.signal,
+    onDelta: () => {
+      if (firstTokenMs === null) {
+        firstTokenMs = Date.now() - startedAt;
+      }
+    },
+    temperature: TEMPERATURE
+  });
+
+  // With options, the trim's standard features are worked out on their own as well (remembered, or asked at the
+  // same time) and always kept: asked for both at once, the AI sometimes left a standard feature out
+  const standardKey = options.length ? cacheKey(url, vehicle, pageText, prompt, [], drive) : null;
+  let standard = standardKey ? await cachedFeatures(standardKey) : null;
+  let result = null;
+  let standardResult = null;
   try {
-    // No JSON mode: the reply format above is enough (parseFeatures tolerates stray text), and it's faster
-    result = await streamChat({
-      model,
-      messages,
-      signal: request.signal,
-      onDelta: () => {
-        if (firstTokenMs === null) {
-          firstTokenMs = Date.now() - startedAt;
-        }
-      },
-      temperature: TEMPERATURE
-    });
+    [result, standardResult] = await Promise.all([ask(options), standardKey && !standard ? ask([]) : null]);
   } catch (error) {
     const status = error.cancelled ? 'cancelled' : 'error';
     if (status === 'error') {
@@ -414,14 +439,27 @@ export const POST = route(async (request) => {
     recordUsage({ status, variant: 'ai', firstTokenMs });
     throw new HttpError(502, error.message);
   }
+  const usage = standardResult?.usage && result.usage
+    ? {
+        prompt_tokens: (result.usage.prompt_tokens || 0) + (standardResult.usage.prompt_tokens || 0),
+        completion_tokens: (result.usage.completion_tokens || 0) + (standardResult.usage.completion_tokens || 0)
+      }
+    : result.usage;
   let features;
   try {
-    features = arrange(parseFeatures(result.text), prompt, options, drive);
+    if (standardResult) {
+      standard = arrange(parseFeatures(standardResult.text), prompt, [], drive);
+      if (standard.trim && standard.trimSource !== 'unknown' && standard.features.length) {
+        const remember = standard;
+        after(() => rememberFeatures(standardKey, url, remember));
+      }
+    }
+    features = arrange(parseFeatures(result.text), prompt, options, drive, standard?.features || []);
   } catch (error) {
-    recordUsage({ status: 'error', usage: result.usage, variant: 'ai', firstTokenMs });
+    recordUsage({ status: 'error', usage, variant: 'ai', firstTokenMs });
     throw error;
   }
-  recordUsage({ status: 'ok', usage: result.usage, variant: 'ai', firstTokenMs, picked: features.features.length });
+  recordUsage({ status: 'ok', usage, variant: 'ai', firstTokenMs, picked: features.features.length });
   // Only answers worth repeating: a trim was identified
   if (features.trim && features.trimSource !== 'unknown' && features.features.length) {
     after(() => rememberFeatures(key, url, features));

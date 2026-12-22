@@ -357,8 +357,9 @@ test('vehicle features: picked from the Edmunds page with the features prompt, c
   const optioned = await api('/api/features', { token: state.multi.token, body: equipped, headers: VERSION });
   assert.equal(optioned.status, 200, JSON.stringify(optioned.data));
   assert.equal(optioned.data.cached, false);
-  // Sorted against the prompt's list whatever order the AI used
-  assert.deepEqual(optioned.data.features, ['CarPlay', 'Tow Package']);
+  // The AI answered Tow Package and CarPlay: the trim's standard features (remembered above) are kept as well,
+  // and the whole list is sorted against the prompt's list
+  assert.deepEqual(optioned.data.features, ['CarPlay', 'Adaptive Cruise', 'Tow Package', 'Backup Camera']);
   assert.deepEqual(optioned.data.installed, ['Tow Package']);
   const optionedAi = await lastAiRequest();
   assert.match(optionedAi.messages[0].content, /# Installed options and packages/);
@@ -396,6 +397,15 @@ test('vehicle features: picked from the Edmunds page with the features prompt, c
   assert.deepEqual((await drive('Stock 777')).features, ['All-Wheel Drive', 'CarPlay']);
   // Only said somewhere on the page, not in the vehicle's own fields: enough to take All-Wheel Drive away
   assert.deepEqual((await drive('Text around the selection:\nfront-wheel drive')).features, ['CarPlay']);
+
+  // Options on a vehicle whose standard features aren't remembered yet: those are asked for at the same time,
+  // kept in the answer, and remembered on their own
+  const fresh = { ...equipped, pageText: 'Stock 999 Trim: LE' };
+  const freshOptioned = await api('/api/features', { token: state.multi.token, body: fresh, headers: VERSION });
+  assert.deepEqual(freshOptioned.data.features, ['CarPlay', 'Adaptive Cruise', 'Tow Package', 'Backup Camera']);
+  assert.deepEqual(freshOptioned.data.installed, ['Tow Package']);
+  const { edmundsText: _text, installedOptions: _options, ...freshStandard } = fresh;
+  await waitFor(async () => (await api('/api/features', { token: state.multi.token, body: { ...freshStandard, cacheOnly: true }, headers: VERSION })).data.cached === true);
 
   const post = (changes, token = state.multi.token) => api('/api/features', { token, body: { ...body, ...changes }, headers: VERSION });
   assert.equal((await post({ edmundsUrl: 'https://evil.example.com/toyota/corolla/2019/trims/' })).status, 400);

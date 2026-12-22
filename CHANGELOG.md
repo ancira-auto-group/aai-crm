@@ -10,6 +10,9 @@ The extension and the server share one version number; see "Versioning" in the R
   - FWD, RWD, 2WD or 4x2: neither is listed. AWD: All-Wheel Drive, never 4x4. 4x4 or 4WD: 4x4, never All-Wheel Drive
   - The AI is told the drivetrain too
   - Vehicles of one trim only share a remembered answer when they have the same drivetrain; answers remembered by earlier versions are asked again
+- Vehicle features on a vehicle with installed options: the trim's standard features are now worked out on their own and always kept. Asked for both at once, the AI sometimes left a standard feature out (Seats - Leather Synthetic on a 2027 Pathfinder SL)
+  - Seats - Leather Synthetic isn't listed with Seats - Leather; Adaptive Cruise, Lane Keep Assist and Steering Assist aren't listed with ProPilot Assist
+- The log line of a lookup names the list's features that the Edmunds page mentions word for word, to tell a feature Edmunds doesn't mention from one the AI passed over
 - Server only: the extension is unchanged apart from its version number
 
 ## [3.9.6] - 2026-12-21
