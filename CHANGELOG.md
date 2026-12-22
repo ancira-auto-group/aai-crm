@@ -4,6 +4,12 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
+## [3.9.8] - 2026-12-22
+
+- Vehicle features: a remembered answer now keeps what it was worked out from (the Edmunds page text, the HomeNet page text, the installed options and the drivetrain that was read), so a wrong list can be traced to the page or to the AI. It is stored in feature_cache only and never sent to the extension
+- Vehicle features: a 2027 Frontier PRO-X was listed with Package - Bed Utility Group, which it doesn't have. The AI no longer decides the list's named packages. With installed options, a package is only listed when a checked option has its name (or the trim has it as standard); without, only when the Edmunds page names it. Tow Package is still worked out from what the vehicle has
+- Server only: the extension is unchanged apart from its version number
+
 ## [3.9.7] - 2026-12-22
 
 - Vehicle features: a front-wheel-drive 2027 Pathfinder SL was listed with All-Wheel Drive. The server now reads the vehicle's own drivetrain from HomeNet (the selected text, the drivetrain, style and trim fields, the page title) and decides All-Wheel Drive and 4x4 itself, whatever the AI answers

@@ -29,10 +29,11 @@ http.createServer((req, res) => {
       // Drivetrain tests: the AI says All-Wheel Drive whatever the vehicle is
       reply = '{"trim": "XSE", "trimSource": "selection", "features": ["CarPlay", "All-Wheel Drive"], "note": ""}';
     } else if (system.includes('Reply with a JSON object only')) {
-      // With installed options: one feature from an option, and one "installed" name that isn't in the list
+      // With installed options: one feature from an option, one "installed" name that isn't in the list, and a
+      // package no installed option is named after. Without: a package the Edmunds page doesn't name
       reply = system.includes('# Installed options and packages')
-        ? '{"trim": "LE", "trimSource": "page", "features": ["Tow Package", "CarPlay"], "installed": ["tow package", "Sunroof"], "note": ""}'
-        : '{"trim": "LE", "trimSource": "page", "features": ["Backup Camera", "CarPlay", "Made Up Feature", "Adaptive Cruise", "carplay", "Hot"], "note": ""}';
+        ? '{"trim": "LE", "trimSource": "page", "features": ["Tow Package", "CarPlay", "Package - Bed Utility Group"], "installed": ["tow package", "Sunroof", "Package - Bed Utility Group"], "note": ""}'
+        : '{"trim": "LE", "trimSource": "page", "features": ["Backup Camera", "CarPlay", "Made Up Feature", "Adaptive Cruise", "carplay", "Hot", "Premium Package"], "note": ""}';
     }
     for (const word of reply.split(' ')) {
       res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: `${word} ` } }] })}\n\n`);

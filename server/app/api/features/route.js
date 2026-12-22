@@ -17,7 +17,7 @@ const MAX_EDMUNDS_CHARS = 60000; // The Edmunds trims page as text; a big lineup
 const MAX_PAGE_CHARS = 12000; // The HomeNet vehicle page as text, to find the trim
 const MAX_FEATURES = 40; // Every feature that applies, before sorting and cutting; anything past this is dropped
 const DEFAULT_LIMIT = 8; // Features shown when the prompt doesn't say "at most N"
-const CACHE_VERSION = 3; // Raise to stop using answers remembered by an older version of this route
+const CACHE_VERSION = 4; // Raise to stop using answers remembered by an older version of this route
 const MAX_OPTIONS = 60; // Installed options and packages read from HomeNet; a loaded truck has ~25
 const MAX_OPTION_CHARS = 300; // A package's line lists what it includes ("-inc: ...")
 const TEMPERATURE = 0.2; // Picking from a list, not writing: keep it consistent
@@ -41,10 +41,9 @@ This vehicle's installed options and packages are listed under "Installed option
 2. Then add the features from the list that an installed option or package provides.
 Rules:
 - Options only ADD features. Never leave out a feature that is standard on the trim because options are listed.
-- Every name in "features" must be copied exactly from the feature list. Never invent a name, and never use an option's or package's own name ("Package - Bed Utility Group") unless that exact name is in the feature list.
-- The options' names won't match the feature list: translate what they provide (e.g. "Dual-Pane Panoramic Sunroof" is a panoramic roof, "Trailer Tow Group" is a tow package, a bed utility group with a spray-in bedliner is a bedliner). A package's line may list what it includes after "-inc:"; those items count. If the Edmunds page describes what a named package contains, those contents count too.
-- Package entries in the feature list (the ones named "Package - ..." or "... Package") are matched by name, loosely: an installed package counts as the list's package when the names agree apart from the trim or brand in front, upper or lower case, and the words "Package", "Group" or "Equipment". For example "BIG HORN LEVEL 2 EQUIPMENT" and "Level 2 Equipment Group" are both "Package - Level 2 Equipment Group"; "BED UTILITY GROUP -inc: ..." is "Package - Bed Utility Group". Keep "Level 1" and "Level 2", and "Plus" and not "Plus", apart. A matching installed package always goes in the list.
-- An installed package with no entry in the feature list adds only the listed features its contents provide, or nothing.
+- Every name in "features" must be copied exactly from the feature list. Never invent a name.
+- The options' names won't match the feature list: translate what they provide (e.g. "Dual-Pane Panoramic Sunroof" is a panoramic roof, "Trailer Tow Group" is a tow package). A package's line may list what it includes after "-inc:"; those items count. If the Edmunds page describes what a named package contains, those contents count too.
+- Don't add the feature list's named packages (the entries with "Package" in the name, other than Tow Package) because of an installed option: installed packages are matched to those entries by name separately, after you reply. An option never becomes a package entry because of what it is or contains (a spray-on bedliner is not "Package - Bed Utility Group").
 - For features other than packages, only count what an option's name or contents clearly say; don't guess what is inside a package whose contents aren't given here or on the Edmunds page.
 - This vehicle's drivetrain is in the HomeNet page text (e.g. "Style Description: Big Horn 4x4 Crew Cab" or "4WD"): when it says 4x4/4WD or AWD, list 4x4 or All-Wheel Drive even if it isn't standard on the trim.
 - Options on the Edmunds page that are NOT in the installed list still don't count.
@@ -189,7 +188,7 @@ const DRIVE_LABELS = { awd: 'all-wheel drive (AWD)', '4wd': 'four-wheel drive (4
  * on the AI. Names not in the list are dropped; installed packages the AI missed are added. Rawr goes last and
  * doesn't count toward the limit; Hot only stays when nothing else applies.
  */
-function arrange(answer, prompt, options, drive, standard = []) {
+function arrange(answer, prompt, options, drive, edmundsText, standard = []) {
   const list = featureList(prompt);
   if (!list.length) {
     return { ...answer, features: answer.features.slice(0, DEFAULT_LIMIT + 1) };
@@ -201,6 +200,17 @@ function arrange(answer, prompt, options, drive, standard = []) {
   for (const name of standard.map((f) => f.toLowerCase()).filter((f) => index.has(f))) {
     picked.add(name);
     fromOptions.delete(name);
+  }
+  // The list's named packages aren't left to the AI: with options, one only counts when an installed option has
+  // its name (or the trim has it as standard); without, only when the Edmunds page names it
+  const kept = new Set(standard.map((f) => f.toLowerCase()));
+  const words = (text) => ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
+  const edmundsWords = words(edmundsText);
+  for (const name of [...picked]) {
+    if (/\bpackage\b/.test(name) && name !== 'tow package' && !kept.has(name) &&
+        (options.length || !edmundsWords.includes(words(name.replace(/^package\s*-\s*/, ''))))) {
+      picked.delete(name);
+    }
   }
   for (const name of installedPackages(list, options)) {
     picked.add(name.toLowerCase());
@@ -287,7 +297,12 @@ async function cachedFeatures(key) {
       WHERE key = ${key}
       RETURNING result`;
     // An answer with no features isn't worth repeating: ask again (it was often a badly read Edmunds page)
-    return row?.result?.features?.length ? row.result : null;
+    if (!row?.result?.features?.length) {
+      return null;
+    }
+    // "source" is only kept to look into a wrong answer afterwards; it isn't part of the answer
+    const { source: _source, ...result } = row.result;
+    return result;
   } catch (error) {
     console.error('Could not read the feature cache (run npm run migrate?)', error.message);
     return null;
@@ -393,6 +408,8 @@ export const POST = route(async (request) => {
     return json({ miss: true });
   }
 
+  // What the answer was worked out from, kept with the remembered answer so a wrong one can be looked into
+  const source = { selection, pageText, edmundsText, options, drive };
   const messagesFor = (withOptions) => [
     {
       role: 'system',
@@ -448,13 +465,13 @@ export const POST = route(async (request) => {
   let features;
   try {
     if (standardResult) {
-      standard = arrange(parseFeatures(standardResult.text), prompt, [], drive);
+      standard = arrange(parseFeatures(standardResult.text), prompt, [], drive, edmundsText);
       if (standard.trim && standard.trimSource !== 'unknown' && standard.features.length) {
         const remember = standard;
-        after(() => rememberFeatures(standardKey, url, remember));
+        after(() => rememberFeatures(standardKey, url, { ...remember, source: { ...source, options: [] } }));
       }
     }
-    features = arrange(parseFeatures(result.text), prompt, options, drive, standard?.features || []);
+    features = arrange(parseFeatures(result.text), prompt, options, drive, edmundsText, standard?.features || []);
   } catch (error) {
     recordUsage({ status: 'error', usage, variant: 'ai', firstTokenMs });
     throw error;
@@ -462,7 +479,7 @@ export const POST = route(async (request) => {
   recordUsage({ status: 'ok', usage, variant: 'ai', firstTokenMs, picked: features.features.length });
   // Only answers worth repeating: a trim was identified
   if (features.trim && features.trimSource !== 'unknown' && features.features.length) {
-    after(() => rememberFeatures(key, url, features));
+    after(() => rememberFeatures(key, url, { ...features, source }));
   }
   return json({ ...features, requestId, cached: false });
 });
