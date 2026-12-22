@@ -381,6 +381,22 @@ test('vehicle features: picked from the Edmunds page with the features prompt, c
   assert.equal(unselected.status, 200, JSON.stringify(unselected.data));
   assert.match((await lastAiRequest()).messages[1].content, /Selected text: 2019 Toyota Corolla\n/);
 
+  // The vehicle's own drivetrain in HomeNet decides All-Wheel Drive and 4x4, whatever the AI answers (the mock
+  // always says All-Wheel Drive for an XSE), and vehicles of one trim only share an answer with the same drivetrain
+  const xse = { ...body, vehicle: { ...body.vehicle, trim: 'XSE' }, selection: '2019 Toyota Corolla XSE' };
+  const drive = async (pageText) => (await api('/api/features', { token: state.multi.token, body: { ...xse, pageText }, headers: VERSION })).data;
+  const fwd = await drive('Form fields on the page:\nStyle Description: XSE 4dr Sedan FWD\nNotes: also sold with AWD');
+  assert.deepEqual([fwd.features, fwd.cached], [['CarPlay'], false]);
+  assert.match((await lastAiRequest()).messages[1].content, /Drivetrain of this exact vehicle \(from HomeNet\): two-wheel drive/);
+  const awd = await drive('Form fields on the page:\nDrivetrain: AWD');
+  assert.deepEqual([awd.features, awd.cached], [['All-Wheel Drive', 'CarPlay'], false]);
+  const fourByFour = await drive('Form fields on the page:\nStyle Description: XSE 4x4 Crew Cab');
+  assert.deepEqual([fourByFour.features, fourByFour.cached], [['4x4', 'CarPlay'], false]);
+  // Not said anywhere: the AI's answer stands
+  assert.deepEqual((await drive('Stock 777')).features, ['All-Wheel Drive', 'CarPlay']);
+  // Only said somewhere on the page, not in the vehicle's own fields: enough to take All-Wheel Drive away
+  assert.deepEqual((await drive('Text around the selection:\nfront-wheel drive')).features, ['CarPlay']);
+
   const post = (changes, token = state.multi.token) => api('/api/features', { token, body: { ...body, ...changes }, headers: VERSION });
   assert.equal((await post({ edmundsUrl: 'https://evil.example.com/toyota/corolla/2019/trims/' })).status, 400);
   assert.equal((await post({ vehicle: { year: 'abcd', make: 'Toyota', model: 'Corolla' } })).status, 400);

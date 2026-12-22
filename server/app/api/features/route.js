@@ -17,7 +17,7 @@ const MAX_EDMUNDS_CHARS = 60000; // The Edmunds trims page as text; a big lineup
 const MAX_PAGE_CHARS = 12000; // The HomeNet vehicle page as text, to find the trim
 const MAX_FEATURES = 40; // Every feature that applies, before sorting and cutting; anything past this is dropped
 const DEFAULT_LIMIT = 8; // Features shown when the prompt doesn't say "at most N"
-const CACHE_VERSION = 2; // Raise to stop using answers remembered by an older version of this route
+const CACHE_VERSION = 3; // Raise to stop using answers remembered by an older version of this route
 const MAX_OPTIONS = 60; // Installed options and packages read from HomeNet; a loaded truck has ~25
 const MAX_OPTION_CHARS = 300; // A package's line lists what it includes ("-inc: ...")
 const TEMPERATURE = 0.2; // Picking from a list, not writing: keep it consistent
@@ -149,12 +149,47 @@ function installedPackages(list, options) {
   return found;
 }
 
+const DRIVE_WORDS = {
+  awd: /\b(awd|all[- ]wheel[- ]drive|4matic|xdrive|quattro|4motion)\b/i,
+  '4wd': /\b(4wd|4x4|four[- ]wheel[- ]drive)\b/i,
+  '2wd': /\b(fwd|rwd|2wd|4x2|front[- ]wheel[- ]drive|rear[- ]wheel[- ]drive|two[- ]wheel[- ]drive)\b/i
+};
+
+/**
+ * This vehicle's own drivetrain as HomeNet has it: { kind: 'awd' | '4wd' | '2wd' | '', sure }. A trim is often
+ * sold both ways (a Pathfinder SL is FWD or AWD), so what Edmunds says about the trim can't settle it.
+ * Looked for where it is the vehicle's own, in this order: the selected text, the page's drivetrain, style and
+ * trim fields, the page title; then anywhere in the page text, which is less sure (it can hold other vehicles
+ * or a list of choices). Each place only counts when it names one kind of drivetrain.
+ */
+function drivetrain(selection, pageText) {
+  const kindIn = (text) => {
+    const kinds = Object.keys(DRIVE_WORDS).filter((kind) => DRIVE_WORDS[kind].test(text));
+    return kinds.length === 1 ? kinds[0] : '';
+  };
+  const lines = pageText.split('\n');
+  const own = [
+    selection,
+    lines.filter((line) => /^[^:]*(drive|style|trim)[^:]*:/i.test(line)).join('\n'),
+    lines.find((line) => line.startsWith('Page title:')) || ''
+  ];
+  for (const text of own) {
+    const kind = kindIn(text);
+    if (kind) {
+      return { kind, sure: true };
+    }
+  }
+  return { kind: kindIn(pageText), sure: false };
+}
+
+const DRIVE_LABELS = { awd: 'all-wheel drive (AWD)', '4wd': 'four-wheel drive (4x4)', '2wd': 'two-wheel drive (FWD or RWD): not all-wheel drive, not 4x4' };
+
 /**
  * The AI's features put in the feature list's order and cut to the prompt's limit, so the order never depends
  * on the AI. Names not in the list are dropped; installed packages the AI missed are added. Rawr goes last and
  * doesn't count toward the limit; Hot only stays when nothing else applies.
  */
-function arrange(answer, prompt, options) {
+function arrange(answer, prompt, options, drive) {
   const list = featureList(prompt);
   if (!list.length) {
     return { ...answer, features: answer.features.slice(0, DEFAULT_LIMIT + 1) };
@@ -165,6 +200,15 @@ function arrange(answer, prompt, options) {
   for (const name of installedPackages(list, options)) {
     picked.add(name.toLowerCase());
     fromOptions.add(name.toLowerCase());
+  }
+  // The vehicle's own drivetrain decides All-Wheel Drive and 4x4, whatever the AI made of the trim
+  const driveNames = { awd: 'all-wheel drive', '4wd': '4x4' };
+  if (drive.kind) {
+    const has = driveNames[drive.kind];
+    Object.values(driveNames).filter((name) => name !== has).forEach((name) => picked.delete(name));
+    if (has && drive.sure && index.has(has)) {
+      picked.add(has);
+    }
   }
   // One name for both, as the prompt's own rules say
   const merge = (both, parts) => {
@@ -212,14 +256,15 @@ function installedOptions(value) {
  * editing the feature list changes the key, so old answers stop being used. When the trim was selected the
  * AI goes by it alone, so every vehicle of that trim shares one answer; otherwise the trim comes from the
  * HomeNet page text, and only the same page text reuses the answer. Installed options are part of the key:
- * vehicles share an answer only when they have the same ones.
+ * vehicles share an answer only when they have the same ones. So is the vehicle's drivetrain: an FWD and an
+ * AWD vehicle of one trim get different answers.
  */
-function cacheKey(url, vehicle, pageText, prompt, options) {
+function cacheKey(url, vehicle, pageText, prompt, options, drive) {
   const trim = vehicle.trim.toLowerCase().replace(/\s+/g, ' ');
   return crypto.createHash('sha256')
     .update(JSON.stringify(options.length
-      ? [CACHE_VERSION, url, trim, trim ? '' : pageText, prompt, options.map((o) => o.toLowerCase()).sort(), INSTALLED_OPTIONS_RULES]
-      : [CACHE_VERSION, url, trim, trim ? '' : pageText, prompt]))
+      ? [CACHE_VERSION, url, trim, trim ? '' : pageText, prompt, drive, options.map((o) => o.toLowerCase()).sort(), INSTALLED_OPTIONS_RULES]
+      : [CACHE_VERSION, url, trim, trim ? '' : pageText, prompt, drive]))
     .digest('hex');
 }
 
@@ -316,11 +361,12 @@ export const POST = route(async (request) => {
       // Sizes of what was sent, to tell a thin Edmunds read or unread options from a bad pick
       console.log(`features user=${user.id} model=${model} status=${status} ${variant} setup=${setupMs}ms ` +
         `first_token=${firstTokenMs ?? '-'}ms total=${totalMs}ms vehicle="${vehicle.year} ${vehicle.make} ${vehicle.model} ${vehicle.trim}" ` +
-        `edmunds=${edmundsText.length} page=${pageText.length} options=${options.length} picked=${picked ?? '-'}`);
+        `edmunds=${edmundsText.length} page=${pageText.length} options=${options.length} drive=${drive.kind || '-'}${drive.kind && !drive.sure ? '?' : ''} picked=${picked ?? '-'}`);
     });
   };
 
-  const key = cacheKey(url, vehicle, pageText, prompt, options);
+  const drive = drivetrain(selection, pageText);
+  const key = cacheKey(url, vehicle, pageText, prompt, options, drive);
   const remembered = await cachedFeatures(key);
   const setupMs = Date.now() - startedAt;
   if (remembered) {
@@ -337,7 +383,8 @@ export const POST = route(async (request) => {
     {
       role: 'user',
       content: `# Vehicle\nSelected text: ${selection}\nYear: ${vehicle.year}\nMake: ${vehicle.make}\nModel: ${vehicle.model}\n` +
-        `Trim words in the selection: ${vehicle.trim || '(none)'}\n\n` +
+        `Trim words in the selection: ${vehicle.trim || '(none)'}\n` +
+        (drive.kind ? `Drivetrain of this exact vehicle (from HomeNet): ${DRIVE_LABELS[drive.kind]}\n` : '') + '\n' +
         `# HomeNet vehicle page\n${pageText || '(not available)'}\n\n` +
         (options.length ? `# Installed options and packages (on this exact vehicle)\n${options.map((o) => `- ${o}`).join('\n')}\n\n` : '') +
         `# Edmunds trims page (${url})\n${edmundsText}`
@@ -369,7 +416,7 @@ export const POST = route(async (request) => {
   }
   let features;
   try {
-    features = arrange(parseFeatures(result.text), prompt, options);
+    features = arrange(parseFeatures(result.text), prompt, options, drive);
   } catch (error) {
     recordUsage({ status: 'error', usage: result.usage, variant: 'ai', firstTokenMs });
     throw error;

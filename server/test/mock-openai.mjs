@@ -24,7 +24,11 @@ http.createServer((req, res) => {
     // Vehicle features (asks for JSON): a fixed answer: out of order, with a duplicate, a name that isn't on the list and a needless Hot
     const system = last.messages?.[0]?.content || '';
     let reply = `Mock reply from ${last.model}.`;
-    if (system.includes('Reply with a JSON object only')) {
+    const asked = last.messages?.[1]?.content || '';
+    if (system.includes('Reply with a JSON object only') && asked.includes('Trim words in the selection: XSE')) {
+      // Drivetrain tests: the AI says All-Wheel Drive whatever the vehicle is
+      reply = '{"trim": "XSE", "trimSource": "selection", "features": ["CarPlay", "All-Wheel Drive"], "note": ""}';
+    } else if (system.includes('Reply with a JSON object only')) {
       // With installed options: one feature from an option, and one "installed" name that isn't in the list
       reply = system.includes('# Installed options and packages')
         ? '{"trim": "LE", "trimSource": "page", "features": ["Tow Package", "CarPlay"], "installed": ["tow package", "Sunroof"], "note": ""}'

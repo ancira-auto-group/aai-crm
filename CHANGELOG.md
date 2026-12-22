@@ -4,6 +4,14 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
+## [3.9.7] - 2026-12-22
+
+- Vehicle features: a front-wheel-drive 2027 Pathfinder SL was listed with All-Wheel Drive. The server now reads the vehicle's own drivetrain from HomeNet (the selected text, the drivetrain, style and trim fields, the page title) and decides All-Wheel Drive and 4x4 itself, whatever the AI answers
+  - FWD, RWD, 2WD or 4x2: neither is listed. AWD: All-Wheel Drive, never 4x4. 4x4 or 4WD: 4x4, never All-Wheel Drive
+  - The AI is told the drivetrain too
+  - Vehicles of one trim only share a remembered answer when they have the same drivetrain; answers remembered by earlier versions are asked again
+- Server only: the extension is unchanged apart from its version number
+
 ## [3.9.6] - 2026-12-21
 
 - Vehicle features: the server now sorts the list against the feature list on the Prompts tab and applies the limit itself, so the order no longer depends on the AI
