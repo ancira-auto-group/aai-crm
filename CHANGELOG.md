@@ -4,6 +4,13 @@ All notable changes to AAI for CRM. Versions follow [Semantic Versioning](https:
 MAJOR for changes that need action from users or admins, MINOR for new features, PATCH for fixes.
 The extension and the server share one version number; see "Versioning" in the README.
 
+## [3.9.9] - 2026-12-22
+
+- Vehicle features: trims that Edmunds describes by what they add to another trim were losing the other trim's features. A 2027 Ram 1500 Rebel ("combines the Warlock's off-road features with the Laramie's feature upgrades") came back with only 4x4 and its engine, without the Laramie's leather, heated and cooled seats, navigation and sound system or the base trim's CarPlay. The AI is now told that trims build on each other and has to name the trims a trim builds on ("builtOn") before listing features
+- The vehicle's drivetrain is read from HomeNet's filled-in fields. Their names say nothing in HomeNet, so until now the drivetrain was only ever a loose match on the page text, which could take All-Wheel Drive or 4x4 away but never add them. A field holding nothing but a drivetrain ("4WD", "FWD") decides, ahead of the market class, which says "4WD Sport Utility Vehicles" of an AWD vehicle too
+- Answers remembered by earlier versions are asked again
+- Server only: the extension is unchanged apart from its version number
+
 ## [3.9.8] - 2026-12-22
 
 - Vehicle features: a remembered answer now keeps what it was worked out from (the Edmunds page text, the HomeNet page text, the installed options and the drivetrain that was read), so a wrong list can be traced to the page or to the AI. It is stored in feature_cache only and never sent to the extension
