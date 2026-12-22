@@ -362,6 +362,10 @@ test('vehicle features: picked from the Edmunds page with the features prompt, c
   assert.deepEqual(optioned.data.features, ['CarPlay', 'Adaptive Cruise', 'Tow Package', 'Backup Camera']);
   assert.deepEqual(optioned.data.installed, ['Tow Package']);
   const optionedAi = await lastAiRequest();
+  // What an answer was worked out from is kept with it, and never sent back
+  assert.equal('source' in optioned.data, false);
+  await waitFor(async () => (await sql`SELECT count(*)::int AS n FROM feature_cache WHERE result->'source'->>'edmundsText' = ${body.edmundsText}`)[0].n >= 2);
+  assert.equal('source' in (await api('/api/features', { token: state.multi.token, body, headers: VERSION })).data, false);
   assert.match(optionedAi.messages[0].content, /# Installed options and packages/);
   assert.match(optionedAi.messages[1].content, /# Installed options and packages \(on this exact vehicle\)\n- AHC: TRAILER TOW GROUP -inc: Class IV Hitch\n- RC3: 9 AMPLIFIED SPEAKERS\n\n/);
   await waitFor(async () => (await sql`SELECT count(*)::int AS n FROM feature_cache`)[0].n === 3);

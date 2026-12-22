@@ -287,7 +287,12 @@ async function cachedFeatures(key) {
       WHERE key = ${key}
       RETURNING result`;
     // An answer with no features isn't worth repeating: ask again (it was often a badly read Edmunds page)
-    return row?.result?.features?.length ? row.result : null;
+    if (!row?.result?.features?.length) {
+      return null;
+    }
+    // "source" is only kept to look into a wrong answer afterwards; it isn't part of the answer
+    const { source: _source, ...result } = row.result;
+    return result;
   } catch (error) {
     console.error('Could not read the feature cache (run npm run migrate?)', error.message);
     return null;
@@ -393,6 +398,8 @@ export const POST = route(async (request) => {
     return json({ miss: true });
   }
 
+  // What the answer was worked out from, kept with the remembered answer so a wrong one can be looked into
+  const source = { selection, pageText, edmundsText, options, drive };
   const messagesFor = (withOptions) => [
     {
       role: 'system',
@@ -451,7 +458,7 @@ export const POST = route(async (request) => {
       standard = arrange(parseFeatures(standardResult.text), prompt, [], drive);
       if (standard.trim && standard.trimSource !== 'unknown' && standard.features.length) {
         const remember = standard;
-        after(() => rememberFeatures(standardKey, url, remember));
+        after(() => rememberFeatures(standardKey, url, { ...remember, source: { ...source, options: [] } }));
       }
     }
     features = arrange(parseFeatures(result.text), prompt, options, drive, standard?.features || []);
@@ -462,7 +469,7 @@ export const POST = route(async (request) => {
   recordUsage({ status: 'ok', usage, variant: 'ai', firstTokenMs, picked: features.features.length });
   // Only answers worth repeating: a trim was identified
   if (features.trim && features.trimSource !== 'unknown' && features.features.length) {
-    after(() => rememberFeatures(key, url, features));
+    after(() => rememberFeatures(key, url, { ...features, source }));
   }
   return json({ ...features, requestId, cached: false });
 });
