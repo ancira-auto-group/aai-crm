@@ -357,8 +357,9 @@ test('vehicle features: picked from the Edmunds page with the features prompt, c
   const optioned = await api('/api/features', { token: state.multi.token, body: equipped, headers: VERSION });
   assert.equal(optioned.status, 200, JSON.stringify(optioned.data));
   assert.equal(optioned.data.cached, false);
-  // Sorted against the prompt's list whatever order the AI used
-  assert.deepEqual(optioned.data.features, ['CarPlay', 'Tow Package']);
+  // The AI answered Tow Package and CarPlay: the trim's standard features (remembered above) are kept as well,
+  // and the whole list is sorted against the prompt's list
+  assert.deepEqual(optioned.data.features, ['CarPlay', 'Adaptive Cruise', 'Tow Package', 'Backup Camera']);
   assert.deepEqual(optioned.data.installed, ['Tow Package']);
   const optionedAi = await lastAiRequest();
   assert.match(optionedAi.messages[0].content, /# Installed options and packages/);
@@ -380,6 +381,31 @@ test('vehicle features: picked from the Edmunds page with the features prompt, c
   const unselected = await api('/api/features', { token: state.multi.token, body: { ...body, selection: '', pageText: 'no selection' }, headers: VERSION });
   assert.equal(unselected.status, 200, JSON.stringify(unselected.data));
   assert.match((await lastAiRequest()).messages[1].content, /Selected text: 2019 Toyota Corolla\n/);
+
+  // The vehicle's own drivetrain in HomeNet decides All-Wheel Drive and 4x4, whatever the AI answers (the mock
+  // always says All-Wheel Drive for an XSE), and vehicles of one trim only share an answer with the same drivetrain
+  const xse = { ...body, vehicle: { ...body.vehicle, trim: 'XSE' }, selection: '2019 Toyota Corolla XSE' };
+  const drive = async (pageText) => (await api('/api/features', { token: state.multi.token, body: { ...xse, pageText }, headers: VERSION })).data;
+  const fwd = await drive('Form fields on the page:\nStyle Description: XSE 4dr Sedan FWD\nNotes: also sold with AWD');
+  assert.deepEqual([fwd.features, fwd.cached], [['CarPlay'], false]);
+  assert.match((await lastAiRequest()).messages[1].content, /Drivetrain of this exact vehicle \(from HomeNet\): two-wheel drive/);
+  const awd = await drive('Form fields on the page:\nDrivetrain: AWD');
+  assert.deepEqual([awd.features, awd.cached], [['All-Wheel Drive', 'CarPlay'], false]);
+  const fourByFour = await drive('Form fields on the page:\nStyle Description: XSE 4x4 Crew Cab');
+  assert.deepEqual([fourByFour.features, fourByFour.cached], [['4x4', 'CarPlay'], false]);
+  // Not said anywhere: the AI's answer stands
+  assert.deepEqual((await drive('Stock 777')).features, ['All-Wheel Drive', 'CarPlay']);
+  // Only said somewhere on the page, not in the vehicle's own fields: enough to take All-Wheel Drive away
+  assert.deepEqual((await drive('Text around the selection:\nfront-wheel drive')).features, ['CarPlay']);
+
+  // Options on a vehicle whose standard features aren't remembered yet: those are asked for at the same time,
+  // kept in the answer, and remembered on their own
+  const fresh = { ...equipped, pageText: 'Stock 999 Trim: LE' };
+  const freshOptioned = await api('/api/features', { token: state.multi.token, body: fresh, headers: VERSION });
+  assert.deepEqual(freshOptioned.data.features, ['CarPlay', 'Adaptive Cruise', 'Tow Package', 'Backup Camera']);
+  assert.deepEqual(freshOptioned.data.installed, ['Tow Package']);
+  const { edmundsText: _text, installedOptions: _options, ...freshStandard } = fresh;
+  await waitFor(async () => (await api('/api/features', { token: state.multi.token, body: { ...freshStandard, cacheOnly: true }, headers: VERSION })).data.cached === true);
 
   const post = (changes, token = state.multi.token) => api('/api/features', { token, body: { ...body, ...changes }, headers: VERSION });
   assert.equal((await post({ edmundsUrl: 'https://evil.example.com/toyota/corolla/2019/trims/' })).status, 400);
