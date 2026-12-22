@@ -397,6 +397,12 @@ test('vehicle features: picked from the Edmunds page with the features prompt, c
   assert.deepEqual([awd.features, awd.cached], [['All-Wheel Drive', 'CarPlay'], false]);
   const fourByFour = await drive('Form fields on the page:\nStyle Description: XSE 4x4 Crew Cab');
   assert.deepEqual([fourByFour.features, fourByFour.cached], [['4x4', 'CarPlay'], false]);
+  // As HomeNet really sends it: field names say nothing, the market class says 4WD of an AWD SUV too, and the
+  // Drive Type field is a value on its own, which decides
+  const homenet = (driveType) => `Text around the selection:\nDrive Type:\nFWD\nAWD\n4WD\n\nForm fields on the page:\nctl00$GeneralSec: 4WD Sport Utility Vehicles\nctl00$GeneralSec: XSE\nctl00$GeneralSec: ${driveType}`;
+  assert.deepEqual((await drive(homenet('AWD'))).features, ['All-Wheel Drive', 'CarPlay']);
+  assert.deepEqual((await drive(homenet('4WD'))).features, ['4x4', 'CarPlay']);
+  assert.deepEqual((await drive(homenet('Front Wheel Drive'))).features, ['CarPlay']);
   // Not said anywhere: the AI's answer stands
   assert.deepEqual((await drive('Stock 777')).features, ['All-Wheel Drive', 'CarPlay']);
   // Only said somewhere on the page, not in the vehicle's own fields: enough to take All-Wheel Drive away
