@@ -402,6 +402,16 @@ test('vehicle features: picked from the Edmunds page with the features prompt, c
   // Only said somewhere on the page, not in the vehicle's own fields: enough to take All-Wheel Drive away
   assert.deepEqual((await drive('Text around the selection:\nfront-wheel drive')).features, ['CarPlay']);
 
+  // The list's named packages aren't the AI's to add (the mock adds Package - Bed Utility Group and Premium
+  // Package, dropped everywhere above): only an installed option with the package's name counts
+  const packaged = await api('/api/features', {
+    token: state.multi.token,
+    body: { ...body, installedOptions: ['2TH: LARAMIE LEVEL 2 EQUIPMENT GROUP -inc: Premium Audio', 'SPRAY-ON BEDLINER'] },
+    headers: VERSION
+  });
+  assert.deepEqual(packaged.data.installed, ['Tow Package', 'Package - Level 2 Equipment Group']);
+  assert.equal(packaged.data.features.includes('Package - Bed Utility Group'), false);
+
   // Options on a vehicle whose standard features aren't remembered yet: those are asked for at the same time,
   // kept in the answer, and remembered on their own
   const fresh = { ...equipped, pageText: 'Stock 999 Trim: LE' };
